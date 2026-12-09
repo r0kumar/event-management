@@ -132,8 +132,16 @@ export const updateEventSchema = z.object({
   removeLogo: z.union([z.boolean(), z.literal('true'), z.literal('false')]).optional(),
 });
 
+export const updateEventMediaSchema = z.object({
+  removeBanner: z.union([z.boolean(), z.literal('true'), z.literal('false')]).optional(),
+  removeLogo: z.union([z.boolean(), z.literal('true'), z.literal('false')]).optional(),
+});
+
 export const listEventsQuerySchema = z.object({
   status: z.enum(['all', 'draft', 'published', 'cancelled']).optional().default('all'),
+  category: z.string().trim().max(60).optional().default(''),
+  mode: z.enum(['all', 'offline', 'online']).optional().default('all'),
+  sort: z.enum(['newest', 'start_asc', 'name_asc']).optional().default('newest'),
   search: z.string().trim().max(100).optional().default(''),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(50).optional().default(10),

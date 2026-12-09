@@ -65,7 +65,15 @@ export async function createDraftEvent(organizationId, payload, files = {}) {
  */
 export async function listOrganizationEvents(
   organizationId,
-  { status = 'all', search = '', page = 1, limit = 10 }
+  {
+    status = 'all',
+    category = '',
+    mode = 'all',
+    sort = 'newest',
+    search = '',
+    page = 1,
+    limit = 10,
+  }
 ) {
   const filter = { organizationId, deletedAt: null };
 
@@ -73,15 +81,30 @@ export async function listOrganizationEvents(
     filter.status = status;
   }
 
+  if (category && category !== 'all') {
+    filter.category = new RegExp(`^${escapeRegex(category)}$`, 'i');
+  }
+
+  if (mode && mode !== 'all') {
+    filter.mode = mode;
+  }
+
   if (search) {
     const regex = new RegExp(escapeRegex(search), 'i');
     filter.$or = [{ name: regex }, { category: regex }];
   }
 
+  const sortMap = {
+    newest: { createdAt: -1 },
+    start_asc: { startAt: 1 },
+    name_asc: { name: 1 },
+  };
+  const sortOption = sortMap[sort] || sortMap.newest;
+
   const skip = (page - 1) * limit;
 
   const [events, total] = await Promise.all([
-    Event.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Event.find(filter).sort(sortOption).skip(skip).limit(limit).lean(),
     Event.countDocuments(filter),
   ]);
 
@@ -283,4 +306,92 @@ export async function cancelOwnedEvent(event) {
 export async function softDeleteOwnedEvent(event) {
   event.deletedAt = new Date();
   await event.save();
+}
+
+/**
+ * Duplicate an owned event into a fresh draft with reset ticket counters
+ * and without linking local /uploads/ file paths owned by the source event.
+ */
+export async function duplicateOwnedEvent(sourceEvent) {
+  const clonedTickets = (sourceEvent.ticketCategories || []).map((cat) => ({
+    name: cat.name,
+    description: cat.description || '',
+    quantity: Number(cat.quantity || 0),
+    remaining: Number(cat.quantity || 0),
+    isActive: cat.isActive !== false,
+  }));
+
+  const clonedSections = (sourceEvent.landingPage?.sections || []).map((sec) => {
+    const content = structuredClone(sec.content || {});
+    if (Array.isArray(content.items)) {
+      content.items = content.items.map((item) => ({
+        ...item,
+        ...(typeof item.photoUrl === 'string' && item.photoUrl.startsWith('/uploads/')
+          ? { photoUrl: '' }
+          : {}),
+        ...(typeof item.logoUrl === 'string' && item.logoUrl.startsWith('/uploads/')
+          ? { logoUrl: '' }
+          : {}),
+      }));
+    }
+    return {
+      type: sec.type,
+      title: sec.title,
+      enabled: Boolean(sec.enabled),
+      order: sec.order ?? 0,
+      content,
+    };
+  });
+
+  const keepHttpUrl = (url) =>
+    typeof url === 'string' && !url.startsWith('/uploads/') ? url : '';
+
+  const copyName = `${sourceEvent.name} (Copy)`.slice(0, 150);
+  const maxRegistrations = Number(sourceEvent.maxRegistrations || 0);
+
+  return Event.create({
+    organizationId: sourceEvent.organizationId,
+    name: copyName,
+    description: sourceEvent.description || '',
+    category: sourceEvent.category || 'General',
+    startAt: sourceEvent.startAt,
+    endAt: sourceEvent.endAt,
+    timezone: sourceEvent.timezone || 'Asia/Kolkata',
+    mode: sourceEvent.mode || 'offline',
+    venue: sourceEvent.venue?.toObject?.() || sourceEvent.venue || {},
+    onlineLink: sourceEvent.onlineLink || '',
+    organizer: sourceEvent.organizer?.toObject?.() || sourceEvent.organizer || {},
+    contact: sourceEvent.contact?.toObject?.() || sourceEvent.contact || {},
+    bannerUrl: keepHttpUrl(sourceEvent.bannerUrl),
+    logoUrl: keepHttpUrl(sourceEvent.logoUrl),
+    status: 'draft',
+    registrationsClosed: false,
+    registrationStart: sourceEvent.registrationStart,
+    registrationEnd: sourceEvent.registrationEnd,
+    maxRegistrations,
+    totalRemaining: maxRegistrations,
+    ticketCategories: clonedTickets,
+    formFields: (sourceEvent.formFields || []).map((f) => ({
+      key: f.key,
+      label: f.label,
+      type: f.type,
+      required: Boolean(f.required),
+      placeholder: f.placeholder || '',
+      options: Array.isArray(f.options) ? [...f.options] : [],
+      order: f.order ?? 0,
+      locked: Boolean(f.locked),
+    })),
+    landingPage: {
+      template: 'classic',
+      theme: sourceEvent.landingPage?.theme?.toObject?.() || sourceEvent.landingPage?.theme || {},
+      hero: {
+        heading: copyName,
+        subheading: sourceEvent.landingPage?.hero?.subheading || '',
+        highlights: Array.isArray(sourceEvent.landingPage?.hero?.highlights)
+          ? [...sourceEvent.landingPage.hero.highlights]
+          : [],
+      },
+      sections: clonedSections,
+    },
+  });
 }

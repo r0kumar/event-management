@@ -3,8 +3,17 @@ import { toPublicEvent } from '../services/eventPresenter.js';
 import {
   findPublicEventBySlug,
   getPublicRegistrationConfirmation,
+  listPublicEvents,
   registerForEventBySlug,
 } from '../services/registrationService.js';
+
+/**
+ * GET /api/public/events
+ */
+export const getPublicEvents = asyncHandler(async (req, res) => {
+  const result = await listPublicEvents(req.query);
+  res.status(200).json(result);
+});
 
 /**
  * GET /api/public/events/:slug

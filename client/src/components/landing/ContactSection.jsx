@@ -1,3 +1,5 @@
+import { Mail, Phone } from 'lucide-react';
+
 /**
  * Plain-text contact details card supporting section-level overrides.
  */
@@ -8,31 +10,33 @@ export function ContactSection({ section, event }) {
   const note = overrides.note || '';
 
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-white/60 p-4 text-sm">
+    <div className="rounded-lg border border-[color:var(--ev-border)] bg-[color:var(--ev-surface)] p-5 text-body shadow-card">
       {event.organizer?.name && (
         <p className="font-semibold">Organized by {event.organizer.name}</p>
       )}
-      <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+      <div className="mt-2.5 flex flex-wrap gap-x-6 gap-y-2">
         {email && (
           <a
             href={`mailto:${email}`}
-            className="font-medium underline"
+            className="inline-flex items-center gap-1.5 font-medium underline"
             style={{ color: 'var(--ev-primary)' }}
           >
-            {email}
+            <Mail className="h-4 w-4" aria-hidden="true" />
+            <span>{email}</span>
           </a>
         )}
         {phone && (
           <a
             href={`tel:${phone}`}
-            className="font-medium underline"
+            className="inline-flex items-center gap-1.5 font-medium underline"
             style={{ color: 'var(--ev-primary)' }}
           >
-            {phone}
+            <Phone className="h-4 w-4" aria-hidden="true" />
+            <span>{phone}</span>
           </a>
         )}
       </div>
-      {note && <p className="mt-2 text-xs opacity-75">{note}</p>}
+      {note && <p className="mt-2 text-caption opacity-75">{note}</p>}
       {!email && !phone && !note && (
         <p className="opacity-70">No contact information provided.</p>
       )}

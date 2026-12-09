@@ -2,9 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
+  AlertCircle,
+  ArrowLeft,
+  ClipboardList,
+  CopyPlus,
+  ExternalLink,
+  Eye,
+  LayoutDashboard,
+  Palette,
+  Ticket,
+  Users,
+} from 'lucide-react';
+import {
   cancelEvent,
   closeEventRegistrations,
   deleteEvent,
+  duplicateEvent,
   fetchEvent,
   publishEvent,
   reopenEventRegistrations,
@@ -23,11 +36,11 @@ import { Modal } from '../../components/ui/Modal.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
 
 const TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'page', label: 'Page' },
-  { key: 'form', label: 'Form' },
-  { key: 'tickets', label: 'Tickets' },
-  { key: 'participants', label: 'Participants' },
+  { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { key: 'page', label: 'Page', icon: Palette },
+  { key: 'form', label: 'Form', icon: ClipboardList },
+  { key: 'tickets', label: 'Tickets', icon: Ticket },
+  { key: 'participants', label: 'Participants', icon: Users },
 ];
 
 /**
@@ -53,7 +66,17 @@ export function ManageEventPage() {
   const [acting, setActing] = useState(false);
 
   const [lifecycleLoading, setLifecycleLoading] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [publishErrors, setPublishErrors] = useState([]);
+
+  const refreshEventQuietly = useCallback(async () => {
+    try {
+      const evt = await fetchEvent(eventId);
+      setEvent(evt);
+    } catch {
+      // Ignore quiet background sync errors
+    }
+  }, [eventId]);
 
   const loadEvent = useCallback(async () => {
     try {
@@ -120,8 +143,22 @@ export function ManageEventPage() {
       toast.success('Event moved back to draft (public URL preserved)');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to unpublish event');
+      throw err;
     } finally {
       setLifecycleLoading(false);
+    }
+  }
+
+  async function handleDuplicateEvent() {
+    try {
+      setDuplicating(true);
+      const copy = await duplicateEvent(eventId);
+      toast.success('Event duplicated as draft');
+      navigate(`/events/${copy._id}/manage`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to duplicate event');
+    } finally {
+      setDuplicating(false);
     }
   }
 
@@ -180,6 +217,7 @@ export function ManageEventPage() {
     return (
       <main className="mx-auto max-w-4xl px-4 py-12">
         <EmptyState
+          icon={<AlertCircle className="h-6 w-6" aria-hidden="true" />}
           title="Event unavailable"
           description={error || 'This event could not be found.'}
           action={
@@ -193,18 +231,19 @@ export function ManageEventPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-4">
         <Link
           to="/events"
-          className="text-sm font-medium text-indigo-600 hover:text-indigo-700"
+          className="inline-flex items-center gap-1.5 text-body font-medium text-primary transition-colors hover:text-primary-hover"
         >
-          &larr; Back to My Events
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Back to My Events</span>
         </Link>
       </div>
 
       {/* Event Header */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-card">
         {event.bannerUrl && (
           <img
             src={event.bannerUrl}
@@ -212,25 +251,25 @@ export function ManageEventPage() {
             className="h-44 w-full object-cover"
           />
         )}
-        <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="flex items-center gap-4">
             {event.logoUrl && (
               <img
                 src={event.logoUrl}
                 alt={`${event.name} logo`}
-                className="h-14 w-14 rounded-xl border border-slate-200 object-cover"
+                className="h-14 w-14 rounded-lg border border-border object-cover"
               />
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-xl font-bold text-slate-900 sm:text-2xl">
+                <h1 className="truncate text-page-title text-text">
                   {event.name}
                 </h1>
                 <Badge variant={getEventStatusVariant(event.status)}>
                   {event.status}
                 </Badge>
               </div>
-              <p className="mt-1 text-sm text-slate-600">
+              <p className="mt-1 text-body text-text-muted">
                 {formatEventDate(event.startAt, event.timezone)} &ndash;{' '}
                 {formatEventDate(event.endAt, event.timezone)}
               </p>
@@ -238,9 +277,19 @@ export function ManageEventPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={duplicating}
+              onClick={handleDuplicateEvent}
+            >
+              <CopyPlus className="h-4 w-4" aria-hidden="true" />
+              <span>Duplicate</span>
+            </Button>
             <Link to={`/events/${eventId}/preview`}>
               <Button variant="secondary" size="sm">
-                Preview Page
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                <span>Preview Page</span>
               </Button>
             </Link>
             {event.slug && event.status !== 'draft' && (
@@ -249,7 +298,10 @@ export function ManageEventPage() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <Button size="sm">Live Page</Button>
+                <Button size="sm">
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  <span>Live Page</span>
+                </Button>
               </a>
             )}
           </div>
@@ -258,10 +310,10 @@ export function ManageEventPage() {
         {publishErrors.length > 0 && (
           <div
             role="alert"
-            className="mx-6 mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+            className="mx-6 mb-4 rounded-md border border-danger/30 bg-danger-soft p-4 text-body text-danger"
           >
             <p className="font-semibold">Complete these before publishing:</p>
-            <ul className="mt-1 list-disc pl-5 text-xs">
+            <ul className="mt-1 list-disc pl-5 text-caption">
               {publishErrors.map((msg, idx) => (
                 <li key={idx}>{msg}</li>
               ))}
@@ -270,25 +322,27 @@ export function ManageEventPage() {
         )}
 
         {/* Navigation Tabs */}
-        <div className="border-t border-slate-200 px-4 sm:px-6">
+        <div className="border-t border-border px-4 sm:px-6">
           <nav
-            className="-mb-px flex gap-1 overflow-x-auto"
+            className="-mb-px flex gap-2 overflow-x-auto"
             aria-label="Manage event tabs"
           >
             {TABS.map((tab) => {
               const isActive = activeTab === tab.key;
+              const Icon = tab.icon;
               return (
                 <button
                   key={tab.key}
                   type="button"
                   onClick={() => handleTabSelect(tab.key)}
-                  className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+                  className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-3 text-body font-medium transition-colors ${
                     isActive
-                      ? 'border-indigo-600 text-indigo-600'
-                      : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                      ? 'border-primary text-primary'
+                      : 'border-transparent text-text-muted hover:border-border-strong hover:text-text'
                   }`}
                 >
-                  {tab.label}
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
@@ -336,7 +390,9 @@ export function ManageEventPage() {
           />
         )}
 
-        {activeTab === 'participants' && <ParticipantsTab event={event} />}
+        {activeTab === 'participants' && (
+          <ParticipantsTab event={event} onEventSync={refreshEventQuietly} />
+        )}
       </div>
 
       {/* Unpublish / Cancel / Delete Confirmation Modal */}
@@ -376,7 +432,7 @@ export function ManageEventPage() {
           </>
         }
       >
-        <p className="text-sm text-slate-600">
+        <p className="text-body text-text-muted">
           {confirmModal === 'unpublish'
             ? `Moving "${event.name}" back to draft will hide the public page until republished (its /event/${event.slug} URL stays reserved).`
             : confirmModal === 'cancel'
@@ -401,12 +457,12 @@ export function ManageEventPage() {
               Stay on Tab
             </Button>
             <Button variant="danger" size="sm" onClick={confirmTabSwitch}>
-              Discard & Switch
+              Discard &amp; Switch
             </Button>
           </>
         }
       >
-        <p className="text-sm text-slate-600">
+        <p className="text-body text-text-muted">
           You have unsaved changes on this builder tab. If you switch now, your
           unsaved edits will be lost.
         </p>

@@ -4,6 +4,7 @@ import {
   getEventStats,
   listEventParticipants,
   streamParticipantsCsv,
+  updateEventParticipantStatus,
 } from '../services/participantService.js';
 
 export const getStats = asyncHandler(async (req, res) => {
@@ -26,4 +27,13 @@ export const getParticipantDetail = asyncHandler(async (req, res) => {
 
 export const exportParticipantsCsv = asyncHandler(async (req, res) => {
   await streamParticipantsCsv(req.event, req.query, res);
+});
+
+export const patchParticipantStatus = asyncHandler(async (req, res) => {
+  const participant = await updateEventParticipantStatus(
+    req.event,
+    req.params.registrationId,
+    req.body.status
+  );
+  res.status(200).json({ participant });
 });

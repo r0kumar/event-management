@@ -15,7 +15,7 @@ export function SponsorsSection({ section }) {
   const items = section.content?.items || [];
 
   if (items.length === 0) {
-    return <p className="text-sm opacity-70">Sponsor details coming soon.</p>;
+    return <p className="text-body opacity-70">Sponsor details coming soon.</p>;
   }
 
   return (
@@ -23,7 +23,7 @@ export function SponsorsSection({ section }) {
       {items.map((sponsor, idx) => {
         const safeLink = toSafeExternalUrl(sponsor.link);
         const card = (
-          <div className="flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white/80 p-4 text-center transition-shadow hover:shadow-sm">
+          <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-[color:var(--ev-border)] bg-[color:var(--ev-surface)] p-4 text-center shadow-card transition-shadow hover:shadow-popover">
             {sponsor.logoUrl ? (
               <img
                 src={sponsor.logoUrl}
@@ -32,13 +32,13 @@ export function SponsorsSection({ section }) {
               />
             ) : (
               <span
-                className="text-sm font-bold"
+                className="text-body font-bold"
                 style={{ color: 'var(--ev-primary)' }}
               >
                 {sponsor.name}
               </span>
             )}
-            <span className="text-xs font-medium opacity-85">
+            <span className="text-caption font-medium opacity-85">
               {sponsor.name}
             </span>
           </div>

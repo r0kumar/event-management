@@ -33,14 +33,12 @@ export function SectionRenderer({ sections = [], event }) {
 
         return (
           <section key={section.type} id={`section-${section.type}`}>
-            <div className="mb-3 flex items-center gap-2.5">
+            <div className="mb-3.5 flex items-center gap-2.5">
               <span
-                className="h-5 w-1 rounded-full"
+                className="h-5 w-1 rounded-pill"
                 style={{ backgroundColor: 'var(--ev-primary)' }}
               />
-              <h2 className="text-xl font-bold tracking-tight">
-                {section.title}
-              </h2>
+              <h2 className="text-card-title tracking-tight">{section.title}</h2>
             </div>
             <Component section={section} event={event} />
           </section>

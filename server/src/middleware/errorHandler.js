@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import multer from 'multer';
 import { ZodError } from 'zod';
 import { env } from '../config/env.js';
@@ -77,6 +78,17 @@ export function errorHandler(err, req, res, _next) {
   // JWT verification failures
   if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
     return res.status(401).json({ message: 'Authentication required' });
+  }
+
+  // Disconnected database fail-fast response
+  if (
+    mongoose.connection.readyState !== 1 &&
+    (err.name === 'MongooseError' || err.name === 'MongoNotConnectedError')
+  ) {
+    return res.status(503).json({
+      message:
+        'Database is not connected. Configure MONGODB_URI and JWT_SECRET in server/.env, restart the server, and run npm --prefix server run seed.',
+    });
   }
 
   const statusCode = err.statusCode || err.status || 500;

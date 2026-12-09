@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { AlertCircle, Compass } from 'lucide-react';
 import { fetchPublicEvent } from '../../api/publicApi.js';
 import { ClassicTemplate } from '../../components/landing/ClassicTemplate.jsx';
 import { RegistrationForm } from '../../components/landing/RegistrationForm.jsx';
@@ -43,7 +45,7 @@ export function PublicEventPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-screen items-center justify-center bg-bg">
         <Spinner size="lg" label="Loading event..." />
       </div>
     );
@@ -53,6 +55,7 @@ export function PublicEventPage() {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg items-center px-4">
         <EmptyState
+          icon={<Compass className="h-6 w-6" aria-hidden="true" />}
           title="Event Not Found"
           description="This event link may be invalid, unpublished, or removed."
           action={
@@ -70,6 +73,7 @@ export function PublicEventPage() {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg items-center px-4">
         <EmptyState
+          icon={<AlertCircle className="h-6 w-6" aria-hidden="true" />}
           title="Unable to Load Event"
           description={error || 'Something went wrong.'}
           action={

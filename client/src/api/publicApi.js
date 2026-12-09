@@ -1,5 +1,10 @@
 import { apiClient } from './client.js';
 
+export async function fetchPublicEvents(params = {}) {
+  const { data } = await apiClient.get('/public/events', { params });
+  return data;
+}
+
 export async function fetchPublicEvent(slug) {
   const { data } = await apiClient.get(`/public/events/${encodeURIComponent(slug)}`);
   return data.event;

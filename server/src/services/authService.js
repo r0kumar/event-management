@@ -126,3 +126,50 @@ export async function loginOrganization({ email, password }) {
   const token = signAuthToken(org);
   return { organization: toSafeOrganization(org), token };
 }
+
+/**
+ * Update authenticated organization profile details, logo, or password.
+ */
+export async function updateOrganizationProfile(organizationId, payload, file) {
+  const org = await Organization.findById(organizationId).select('+passwordHash');
+  if (!org || !org.isActive) {
+    throw new AppError('Organization not found', 404);
+  }
+
+  if (payload.newPassword) {
+    const valid = await bcrypt.compare(payload.currentPassword || '', org.passwordHash);
+    if (!valid) {
+      throw new AppError('Current password is incorrect', 400, [
+        { field: 'currentPassword', message: 'Current password is incorrect' },
+      ]);
+    }
+    org.passwordHash = await bcrypt.hash(payload.newPassword, BCRYPT_COST);
+  }
+
+  const previousLogoUrl = org.logoUrl;
+  const newLogoUrl = await saveUploadedImage(file);
+  const wantsRemoveLogo = payload.removeLogo === true || payload.removeLogo === 'true';
+
+  try {
+    if (payload.name !== undefined) org.name = payload.name;
+    if (payload.phone !== undefined) org.phone = payload.phone;
+    if (payload.description !== undefined) org.description = payload.description;
+
+    if (newLogoUrl) {
+      org.logoUrl = newLogoUrl;
+    } else if (wantsRemoveLogo) {
+      org.logoUrl = '';
+    }
+
+    await org.save();
+
+    if ((newLogoUrl || wantsRemoveLogo) && previousLogoUrl && previousLogoUrl !== org.logoUrl) {
+      await deleteUploadedImage(previousLogoUrl);
+    }
+
+    return toSafeOrganization(org);
+  } catch (err) {
+    await deleteUploadedImage(newLogoUrl);
+    throw err;
+  }
+}

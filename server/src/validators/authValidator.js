@@ -46,3 +46,47 @@ export const loginSchema = z.object({
     .min(1, 'Password is required')
     .max(128, 'Password cannot exceed 128 characters'),
 });
+
+export const updateProfileSchema = z
+  .object({
+    name: z
+      .string({ required_error: 'Organization name is required' })
+      .trim()
+      .min(2, 'Organization name must be at least 2 characters')
+      .max(120, 'Organization name cannot exceed 120 characters')
+      .optional(),
+    phone: z
+      .string()
+      .trim()
+      .refine(
+        (val) => val === '' || PHONE_REGEX.test(val),
+        'Phone must be 7-15 digits with an optional leading +'
+      )
+      .optional(),
+    description: z
+      .string()
+      .trim()
+      .max(1000, 'Description cannot exceed 1000 characters')
+      .optional(),
+    removeLogo: z
+      .union([z.boolean(), z.literal('true'), z.literal('false')])
+      .optional(),
+    currentPassword: z.string().max(128).optional().default(''),
+    newPassword: z.string().max(128).optional().default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (data.newPassword && data.newPassword.length < 8) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['newPassword'],
+        message: 'New password must be at least 8 characters',
+      });
+    }
+    if (data.newPassword && !data.currentPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['currentPassword'],
+        message: 'Current password is required to set a new password',
+      });
+    }
+  });

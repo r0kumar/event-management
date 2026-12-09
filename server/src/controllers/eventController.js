@@ -15,6 +15,7 @@ import { computeRegistrationState } from '../services/registrationState.js';
 import {
   cancelOwnedEvent,
   createDraftEvent,
+  duplicateOwnedEvent,
   listOrganizationEvents,
   softDeleteOwnedEvent,
   updateEventMedia,
@@ -53,6 +54,11 @@ export const cancelEvent = asyncHandler(async (req, res) => {
 export const deleteEvent = asyncHandler(async (req, res) => {
   await softDeleteOwnedEvent(req.event);
   res.status(200).json({ message: 'Event deleted successfully' });
+});
+
+export const duplicateEvent = asyncHandler(async (req, res) => {
+  const event = await duplicateOwnedEvent(req.event);
+  res.status(201).json({ event });
 });
 
 export const putTickets = asyncHandler(async (req, res) => {

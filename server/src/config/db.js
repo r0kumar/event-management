@@ -18,6 +18,7 @@ export async function connectDB() {
     if (env.isProduction) {
       throw new Error('MONGODB_URI must be set in production');
     }
+    mongoose.set('bufferCommands', false);
     console.warn(
       '[db] MONGODB_URI is not set. Skipping MongoDB connection until configured in server/.env.'
     );

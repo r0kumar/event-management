@@ -1,13 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import {
+  Activity,
+  AlertCircle,
+  AlertTriangle,
+  Armchair,
+  ArrowRight,
+  Ban,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Lock,
+  Send,
+  Ticket,
+  Trash2,
+  Unlock,
+  Users,
+} from 'lucide-react';
 import { fetchEventStats, patchEvent } from '../../api/eventApi.js';
 import { validateImageFile } from '../../utils/fileValidation.js';
 import { toDatetimeLocalValue } from '../../utils/formatDate.js';
+import { StatCard } from './StatCard.jsx';
 import { Badge } from '../ui/Badge.jsx';
 import { Button } from '../ui/Button.jsx';
 import { EmptyState } from '../ui/EmptyState.jsx';
 import { Input } from '../ui/Input.jsx';
+import { Select } from '../ui/Select.jsx';
 import { Spinner } from '../ui/Spinner.jsx';
+
+const TIMEZONES = [
+  'Asia/Kolkata',
+  'UTC',
+  'America/New_York',
+  'Europe/London',
+  'Asia/Singapore',
+];
 
 const STATE_BADGE_MAP = {
   open: { label: 'Open', variant: 'success' },
@@ -19,8 +46,8 @@ const STATE_BADGE_MAP = {
 };
 
 /**
- * Overview tab: registration stats, per-category progress bars, public URL copy,
- * guarded lifecycle actions, and basic event details/media editing.
+ * Overview tab: registration stats, per-category progress bars, actionable publish
+ * checklist, public URL copy, lifecycle actions, and full event details/media editing.
  */
 export function EventOverviewTab({
   event,
@@ -41,6 +68,7 @@ export function EventOverviewTab({
   const [formState, setFormState] = useState({
     name: '',
     category: '',
+    timezone: 'Asia/Kolkata',
     description: '',
     startAt: '',
     endAt: '',
@@ -49,9 +77,19 @@ export function EventOverviewTab({
     venueAddress: '',
     venueMapLink: '',
     onlineLink: '',
+    organizerName: '',
+    organizerEmail: '',
+    organizerPhone: '',
+    contactEmail: '',
+    contactPhone: '',
   });
   const [bannerFile, setBannerFile] = useState(null);
+  const [bannerPreview, setBannerPreview] = useState('');
+  const [removeBanner, setRemoveBanner] = useState(false);
+
   const [logoFile, setLogoFile] = useState(null);
+  const [logoPreview, setLogoPreview] = useState('');
+  const [removeLogo, setRemoveLogo] = useState(false);
 
   const loadStats = useCallback(async () => {
     try {
@@ -68,12 +106,13 @@ export function EventOverviewTab({
 
   useEffect(() => {
     loadStats();
-  }, [loadStats, event.status, event.registrationsClosed, event.maxRegistrations, event.totalRemaining]);
+  }, [loadStats, event]);
 
   useEffect(() => {
     setFormState({
       name: event.name || '',
       category: event.category || 'General',
+      timezone: event.timezone || 'Asia/Kolkata',
       description: event.description || '',
       startAt: toDatetimeLocalValue(event.startAt),
       endAt: toDatetimeLocalValue(event.endAt),
@@ -82,8 +121,31 @@ export function EventOverviewTab({
       venueAddress: event.venue?.address || '',
       venueMapLink: event.venue?.mapLink || '',
       onlineLink: event.onlineLink || '',
+      organizerName: event.organizer?.name || '',
+      organizerEmail: event.organizer?.email || '',
+      organizerPhone: event.organizer?.phone || '',
+      contactEmail: event.contact?.email || '',
+      contactPhone: event.contact?.phone || '',
     });
+    setBannerFile(null);
+    setBannerPreview('');
+    setRemoveBanner(false);
+    setLogoFile(null);
+    setLogoPreview('');
+    setRemoveLogo(false);
   }, [event]);
+
+  useEffect(() => {
+    return () => {
+      if (bannerPreview) URL.revokeObjectURL(bannerPreview);
+    };
+  }, [bannerPreview]);
+
+  useEffect(() => {
+    return () => {
+      if (logoPreview) URL.revokeObjectURL(logoPreview);
+    };
+  }, [logoPreview]);
 
   async function handleCopyPublicUrl() {
     if (!event?.slug) return;
@@ -93,6 +155,19 @@ export function EventOverviewTab({
       toast.success('Public link copied');
     } catch {
       toast.error('Unable to copy link');
+    }
+  }
+
+  function handleChecklistAction(message) {
+    const lower = message.toLowerCase();
+    if (lower.includes('ticket') || lower.includes('registration')) {
+      onSelectTab('tickets');
+    } else if (lower.includes('form')) {
+      onSelectTab('form');
+    } else {
+      document.getElementById('event-details-editor')?.scrollIntoView({
+        behavior: 'smooth',
+      });
     }
   }
 
@@ -106,12 +181,21 @@ export function EventOverviewTab({
       toast.error('End date/time must be after start date/time');
       return;
     }
+    if (formState.mode === 'offline' && !formState.venueName.trim()) {
+      toast.error('Venue name is required for offline events');
+      return;
+    }
+    if (formState.mode === 'online' && !formState.onlineLink.trim()) {
+      toast.error('Online meeting link is required for online events');
+      return;
+    }
 
     try {
       setSaving(true);
       const fd = new FormData();
       fd.append('name', formState.name.trim());
       fd.append('category', formState.category.trim());
+      fd.append('timezone', formState.timezone);
       fd.append('description', formState.description.trim());
       fd.append('startAt', new Date(formState.startAt).toISOString());
       fd.append('endAt', new Date(formState.endAt).toISOString());
@@ -125,39 +209,69 @@ export function EventOverviewTab({
         })
       );
       fd.append('onlineLink', formState.onlineLink.trim());
-      if (bannerFile) fd.append('banner', bannerFile);
-      if (logoFile) fd.append('logo', logoFile);
+      fd.append(
+        'organizer',
+        JSON.stringify({
+          name: formState.organizerName.trim(),
+          email: formState.organizerEmail.trim(),
+          phone: formState.organizerPhone.trim(),
+        })
+      );
+      fd.append(
+        'contact',
+        JSON.stringify({
+          email: formState.contactEmail.trim(),
+          phone: formState.contactPhone.trim(),
+        })
+      );
+
+      if (bannerFile) {
+        fd.append('banner', bannerFile);
+      } else if (removeBanner) {
+        fd.append('removeBanner', 'true');
+      }
+
+      if (logoFile) {
+        fd.append('logo', logoFile);
+      } else if (removeLogo) {
+        fd.append('removeLogo', 'true');
+      }
 
       const updated = await patchEvent(event._id, fd);
       onUpdated(updated);
-      setBannerFile(null);
-      setLogoFile(null);
       toast.success('Event details updated');
       await loadStats();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update event');
+      const msg =
+        err.response?.data?.errors?.[0]?.message ||
+        err.response?.data?.message ||
+        'Failed to update event';
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   }
 
   const isCancelled = event.status === 'cancelled';
-  const stateBadge =
-    STATE_BADGE_MAP[stats?.state] || STATE_BADGE_MAP.closed;
+  const stateBadge = STATE_BADGE_MAP[stats?.state] || STATE_BADGE_MAP.closed;
   const canPublish =
     event.status === 'draft' && stats?.completeness?.valid === true;
+
+  const displayedBanner = bannerPreview || (!removeBanner ? event.bannerUrl : '');
+  const displayedLogo = logoPreview || (!removeLogo ? event.logoUrl : '');
 
   return (
     <div className="space-y-6">
       {/* Live Stats & Completeness */}
       {statsLoading && (
-        <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white py-10">
+        <div className="flex items-center justify-center rounded-lg border border-border bg-surface py-10 shadow-card">
           <Spinner size="md" label="Loading stats..." />
         </div>
       )}
 
       {!statsLoading && statsError && (
         <EmptyState
+          icon={<AlertCircle className="h-6 w-6" aria-hidden="true" />}
           title="Could not load event statistics"
           description={statsError}
           action={
@@ -170,52 +284,54 @@ export function EventOverviewTab({
 
       {!statsLoading && !statsError && stats && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Confirmed Registrations
-              </p>
-              <p className="mt-2 text-3xl font-bold text-slate-900">
-                {stats.totals.totalRegistered}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Out of {stats.totals.maxRegistrations} max capacity
-              </p>
-            </div>
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+            <StatCard
+              label="Confirmed Registrations"
+              value={stats.totals.totalRegistered}
+              hint={`Out of ${stats.totals.maxRegistrations} max capacity`}
+              tone="primary"
+              icon={<Users className="h-5 w-5" aria-hidden="true" />}
+            />
 
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Remaining Seats
-              </p>
-              <p className="mt-2 text-3xl font-bold text-slate-900">
-                {stats.totals.totalRemaining}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {stats.totals.emailsSent} confirmation email(s) sent
-              </p>
-            </div>
+            <StatCard
+              label="Remaining Seats"
+              value={stats.totals.totalRemaining}
+              hint={`${stats.totals.emailsSent} confirmation email(s) sent`}
+              tone="success"
+              icon={<Armchair className="h-5 w-5" aria-hidden="true" />}
+            />
 
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Registration State
-              </p>
-              <div className="mt-3 flex items-center gap-2">
-                <Badge variant={stateBadge.variant}>{stateBadge.label}</Badge>
+            <div className="rounded-lg border border-border bg-surface p-5 shadow-card">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-caption font-medium text-text-muted">
+                    Registration State
+                  </p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <Badge variant={stateBadge.variant}>
+                      {stateBadge.label}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-white">
+                  <Activity className="h-5 w-5" aria-hidden="true" />
+                </div>
               </div>
-              <p className="mt-2 text-xs text-slate-500">
-                Event status: <strong>{event.status}</strong>
+              <p className="mt-2.5 text-caption text-text-muted">
+                Event status:{' '}
+                <strong className="text-text">{event.status}</strong>
               </p>
             </div>
           </div>
 
           {/* Per-Category Progress */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="rounded-lg border border-border bg-surface p-6 shadow-card">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-card-title text-text">
                   Ticket Category Breakdown
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-caption text-text-muted">
                   Live seat utilization per category.
                 </p>
               </div>
@@ -224,12 +340,14 @@ export function EventOverviewTab({
                 size="sm"
                 onClick={() => onSelectTab('tickets')}
               >
-                Edit Tickets
+                <Ticket className="h-4 w-4" aria-hidden="true" />
+                <span>Edit Tickets</span>
               </Button>
             </div>
 
             {stats.perCategory.length === 0 ? (
               <EmptyState
+                icon={<Ticket className="h-6 w-6" aria-hidden="true" />}
                 title="No ticket categories yet"
                 description="Add at least one ticket category in the Tickets tab before publishing."
                 action={
@@ -250,26 +368,24 @@ export function EventOverviewTab({
                       : 0;
                   return (
                     <div key={cat.categoryId} className="space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-body">
                         <div className="flex items-center gap-2">
-                          <span className="font-medium text-slate-900">
+                          <span className="font-medium text-text">
                             {cat.name}
                           </span>
                           {!cat.isActive && (
                             <Badge variant="neutral">Inactive</Badge>
                           )}
                         </div>
-                        <span className="text-xs text-slate-600">
-                          <strong>{cat.registered}</strong> / {cat.quantity}{' '}
-                          registered &middot;{' '}
-                          <span className="text-slate-500">
-                            {cat.remaining} left
-                          </span>
+                        <span className="text-caption text-text-muted">
+                          <strong className="text-text">{cat.registered}</strong>{' '}
+                          / {cat.quantity} registered &middot;{' '}
+                          <span>{cat.remaining} left</span>
                         </span>
                       </div>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-2.5 w-full overflow-hidden rounded-pill bg-surface-muted">
                         <div
-                          className="h-full rounded-full bg-indigo-600 transition-all"
+                          className="h-full rounded-pill bg-primary transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -281,32 +397,33 @@ export function EventOverviewTab({
           </section>
 
           {/* Publishing, Public Link & Lifecycle Actions */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">
-              Publishing & Event Controls
+          <section className="rounded-lg border border-border bg-surface p-6 shadow-card">
+            <h2 className="text-card-title text-text">
+              Publishing &amp; Event Controls
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-caption text-text-muted">
               Manage public visibility, registration availability, and event
               cancellation.
             </p>
 
             {event.slug && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-hover px-4 py-3 text-body">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-slate-500">
+                  <p className="text-caption font-medium text-text-muted">
                     Public Registration Link
                   </p>
-                  <p className="truncate font-mono text-xs text-indigo-700 sm:text-sm">
+                  <p className="truncate font-mono text-caption text-primary sm:text-body">
                     {window.location.origin}/event/{event.slug}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={handleCopyPublicUrl}
                   >
-                    Copy Link
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Copy Link</span>
                   </Button>
                   {event.status !== 'draft' && (
                     <a
@@ -314,7 +431,10 @@ export function EventOverviewTab({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      <Button size="sm">Open Live Page</Button>
+                      <Button size="sm">
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Open Live Page</span>
+                      </Button>
                     </a>
                   )}
                 </div>
@@ -322,13 +442,23 @@ export function EventOverviewTab({
             )}
 
             {event.status === 'draft' && !stats.completeness.valid && (
-              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                <p className="font-semibold">
-                  Complete these requirements to enable publishing:
+              <div className="mt-4 rounded-md border border-warning/40 bg-warning-soft p-4 text-caption text-text">
+                <p className="flex items-center gap-1.5 font-semibold text-warning">
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Complete these requirements to enable publishing:</span>
                 </p>
-                <ul className="mt-1 list-disc pl-5">
+                <ul className="mt-2 space-y-1.5 pl-1">
                   {stats.completeness.missing.map((msg, idx) => (
-                    <li key={idx}>{msg}</li>
+                    <li key={idx}>
+                      <button
+                        type="button"
+                        onClick={() => handleChecklistAction(msg)}
+                        className="inline-flex items-center gap-1.5 text-left font-medium text-text transition-colors hover:text-primary hover:underline"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+                        <span>{msg}</span>
+                      </button>
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -341,7 +471,8 @@ export function EventOverviewTab({
                   disabled={!canPublish}
                   onClick={onPublish}
                 >
-                  Publish Event
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  <span>Publish Event</span>
                 </Button>
               )}
 
@@ -352,9 +483,17 @@ export function EventOverviewTab({
                     loading={lifecycleLoading}
                     onClick={onToggleRegistrations}
                   >
-                    {event.registrationsClosed
-                      ? 'Reopen Registrations'
-                      : 'Close Registrations'}
+                    {event.registrationsClosed ? (
+                      <>
+                        <Unlock className="h-4 w-4" aria-hidden="true" />
+                        <span>Reopen Registrations</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="h-4 w-4" aria-hidden="true" />
+                        <span>Close Registrations</span>
+                      </>
+                    )}
                   </Button>
                   <Button
                     variant="secondary"
@@ -371,7 +510,8 @@ export function EventOverviewTab({
                 disabled={isCancelled || lifecycleLoading}
                 onClick={onRequestCancel}
               >
-                {isCancelled ? 'Event Cancelled' : 'Cancel Event'}
+                <Ban className="h-4 w-4" aria-hidden="true" />
+                <span>{isCancelled ? 'Event Cancelled' : 'Cancel Event'}</span>
               </Button>
 
               <Button
@@ -379,24 +519,29 @@ export function EventOverviewTab({
                 disabled={lifecycleLoading}
                 onClick={onRequestDelete}
               >
-                Delete Event
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Delete Event</span>
               </Button>
             </div>
           </section>
         </>
       )}
 
-      {/* Edit Event Metadata & Media */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">
-          Event Details & Media
+      {/* Edit Event Metadata, Contacts & Media */}
+      <section
+        id="event-details-editor"
+        className="rounded-lg border border-border bg-surface p-6 shadow-card"
+      >
+        <h2 className="text-card-title text-text">
+          Event Details, Contacts &amp; Media
         </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Update core event metadata or replace banner and logo images.
+        <p className="mt-1 text-body text-text-muted">
+          Update core metadata, schedule, organizer &amp; support contacts, or
+          replace/remove event media.
         </p>
 
-        <form onSubmit={handleSaveDetails} className="mt-5 space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <form onSubmit={handleSaveDetails} className="mt-5 space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Input
               label="Event Name"
               required
@@ -415,6 +560,23 @@ export function EventOverviewTab({
                 setFormState((s) => ({ ...s, category: e.target.value }))
               }
             />
+            <Select
+              label="Timezone"
+              disabled={isCancelled}
+              value={formState.timezone}
+              onChange={(e) =>
+                setFormState((s) => ({ ...s, timezone: e.target.value }))
+              }
+            >
+              {!TIMEZONES.includes(formState.timezone) && formState.timezone && (
+                <option value={formState.timezone}>{formState.timezone}</option>
+              )}
+              {TIMEZONES.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz}
+                </option>
+              ))}
+            </Select>
           </div>
 
           <Input
@@ -452,27 +614,23 @@ export function EventOverviewTab({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Mode
-              </label>
-              <select
-                disabled={isCancelled}
-                value={formState.mode}
-                onChange={(e) =>
-                  setFormState((s) => ({ ...s, mode: e.target.value }))
-                }
-                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-              >
-                <option value="offline">Offline</option>
-                <option value="online">Online</option>
-              </select>
-            </div>
+            <Select
+              label="Mode"
+              disabled={isCancelled}
+              value={formState.mode}
+              onChange={(e) =>
+                setFormState((s) => ({ ...s, mode: e.target.value }))
+              }
+            >
+              <option value="offline">In-Person (Offline)</option>
+              <option value="online">Virtual (Online)</option>
+            </Select>
 
             {formState.mode === 'online' ? (
               <Input
                 label="Online Link"
                 type="url"
+                required
                 disabled={isCancelled}
                 value={formState.onlineLink}
                 onChange={(e) =>
@@ -482,6 +640,7 @@ export function EventOverviewTab({
             ) : (
               <Input
                 label="Venue Name"
+                required
                 disabled={isCancelled}
                 value={formState.venueName}
                 onChange={(e) =>
@@ -513,11 +672,92 @@ export function EventOverviewTab({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Replace Banner (JPEG/PNG/WebP, max 2MB)
-              </label>
+          {/* Organizer & Contact Details */}
+          <div className="space-y-4 border-t border-border pt-4">
+            <h3 className="text-subhead font-semibold text-text">
+              Organizer &amp; Support Contact
+            </h3>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Input
+                label="Organizer Name"
+                disabled={isCancelled}
+                value={formState.organizerName}
+                onChange={(e) =>
+                  setFormState((s) => ({ ...s, organizerName: e.target.value }))
+                }
+              />
+              <Input
+                label="Organizer Email"
+                type="email"
+                disabled={isCancelled}
+                value={formState.organizerEmail}
+                onChange={(e) =>
+                  setFormState((s) => ({ ...s, organizerEmail: e.target.value }))
+                }
+              />
+              <Input
+                label="Organizer Phone"
+                type="tel"
+                disabled={isCancelled}
+                value={formState.organizerPhone}
+                onChange={(e) =>
+                  setFormState((s) => ({ ...s, organizerPhone: e.target.value }))
+                }
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input
+                label="Public Support Email"
+                type="email"
+                disabled={isCancelled}
+                value={formState.contactEmail}
+                onChange={(e) =>
+                  setFormState((s) => ({ ...s, contactEmail: e.target.value }))
+                }
+              />
+              <Input
+                label="Public Support Phone"
+                type="tel"
+                disabled={isCancelled}
+                value={formState.contactPhone}
+                onChange={(e) =>
+                  setFormState((s) => ({ ...s, contactPhone: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+
+          {/* Media Previews & Upload/Remove */}
+          <div className="grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2">
+            <div className="rounded-md border border-border bg-surface-hover/40 p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label className="text-body font-medium text-text">
+                  Banner Image (max 2MB)
+                </label>
+                {displayedBanner && !isCancelled && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-danger hover:bg-danger-soft hover:text-danger"
+                    onClick={() => {
+                      setBannerFile(null);
+                      setBannerPreview('');
+                      setRemoveBanner(true);
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Remove</span>
+                  </Button>
+                )}
+              </div>
+              {displayedBanner && (
+                <img
+                  src={displayedBanner}
+                  alt="Event banner preview"
+                  className="mb-2.5 h-28 w-full rounded-md border border-border object-cover"
+                />
+              )}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -531,14 +771,43 @@ export function EventOverviewTab({
                     return;
                   }
                   setBannerFile(file);
+                  if (file) {
+                    setBannerPreview(URL.createObjectURL(file));
+                    setRemoveBanner(false);
+                  }
                 }}
-                className="block w-full text-sm text-slate-600"
+                className="block w-full text-body text-text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-caption file:font-semibold file:text-primary hover:file:bg-primary/20"
               />
             </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Replace Logo (JPEG/PNG/WebP, max 2MB)
-              </label>
+
+            <div className="rounded-md border border-border bg-surface-hover/40 p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label className="text-body font-medium text-text">
+                  Logo Image (max 2MB)
+                </label>
+                {displayedLogo && !isCancelled && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-danger hover:bg-danger-soft hover:text-danger"
+                    onClick={() => {
+                      setLogoFile(null);
+                      setLogoPreview('');
+                      setRemoveLogo(true);
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Remove</span>
+                  </Button>
+                )}
+              </div>
+              {displayedLogo && (
+                <img
+                  src={displayedLogo}
+                  alt="Event logo preview"
+                  className="mb-2.5 h-20 w-20 rounded-md border border-border object-cover"
+                />
+              )}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -552,8 +821,12 @@ export function EventOverviewTab({
                     return;
                   }
                   setLogoFile(file);
+                  if (file) {
+                    setLogoPreview(URL.createObjectURL(file));
+                    setRemoveLogo(false);
+                  }
                 }}
-                className="block w-full text-sm text-slate-600"
+                className="block w-full text-body text-text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-caption file:font-semibold file:text-primary hover:file:bg-primary/20"
               />
             </div>
           </div>
@@ -561,7 +834,8 @@ export function EventOverviewTab({
           {!isCancelled && (
             <div className="pt-2">
               <Button type="submit" loading={saving}>
-                Save Changes
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>Save Changes</span>
               </Button>
             </div>
           )}

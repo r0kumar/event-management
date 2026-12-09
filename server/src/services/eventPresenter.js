@@ -82,9 +82,9 @@ export function toPublicEvent(event, { includeOnlineLink = false } = {}) {
     landingPage: {
       template: rawLanding.template || 'classic',
       theme: {
-        primaryColor: rawLanding.theme?.primaryColor || '#4f46e5',
+        primaryColor: rawLanding.theme?.primaryColor || '#9155fd',
         backgroundColor: rawLanding.theme?.backgroundColor || '#ffffff',
-        textColor: rawLanding.theme?.textColor || '#0f172a',
+        textColor: rawLanding.theme?.textColor || '#3a3541',
         fontFamily: rawLanding.theme?.fontFamily || 'Inter',
       },
       hero: {

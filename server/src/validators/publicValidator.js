@@ -16,3 +16,11 @@ export const publicRegisterEnvelopeSchema = z.object({
     invalid_type_error: 'Registration form answers must be an object',
   }),
 });
+
+export const listPublicEventsQuerySchema = z.object({
+  search: z.string().trim().max(100).optional().default(''),
+  category: z.string().trim().max(60).optional().default('all'),
+  mode: z.enum(['all', 'offline', 'online']).optional().default('all'),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(30).optional().default(12),
+});

@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Compass } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { useAuth } from './hooks/useAuth.js';
 import { ProtectedRoute } from './routes/ProtectedRoute.jsx';
-import { Navbar } from './components/ui/Navbar.jsx';
+import { Navbar, Sidebar } from './components/ui/Navbar.jsx';
 import { Spinner } from './components/ui/Spinner.jsx';
 import { EmptyState } from './components/ui/EmptyState.jsx';
 import { Button } from './components/ui/Button.jsx';
@@ -45,6 +46,16 @@ const ConfirmationPage = lazy(() =>
     default: m.ConfirmationPage,
   }))
 );
+const ExploreEventsPage = lazy(() =>
+  import('./pages/public/ExploreEventsPage.jsx').then((m) => ({
+    default: m.ExploreEventsPage,
+  }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/auth/ProfilePage.jsx').then((m) => ({
+    default: m.ProfilePage,
+  }))
+);
 
 function PageLoader() {
   return (
@@ -55,10 +66,17 @@ function PageLoader() {
 }
 
 function OrganizerLayout() {
+  const { organization } = useAuth();
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <Navbar />
-      <Outlet />
+    <div className="flex min-h-screen bg-bg text-text">
+      {organization && <Sidebar />}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Navbar />
+        <div className="flex-1">
+          <Outlet />
+        </div>
+      </div>
     </div>
   );
 }
@@ -77,8 +95,9 @@ function NotFoundPage() {
   return (
     <main className="mx-auto max-w-lg px-4 py-16">
       <EmptyState
+        icon={<Compass className="h-6 w-6" aria-hidden="true" />}
         title="Page not found"
-        description="The page you requested does not exist."
+        description="The page you requested does not exist or may have been moved."
         action={
           <Link to="/">
             <Button size="sm">Go Home</Button>
@@ -114,6 +133,7 @@ function App() {
             <Route path="/" element={<HomeRedirect />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/explore" element={<ExploreEventsPage />} />
 
             <Route element={<ProtectedRoute />}>
               <Route path="/dashboard" element={<DashboardPage />} />
@@ -123,6 +143,7 @@ function App() {
                 path="/events/:eventId/manage"
                 element={<ManageEventPage />}
               />
+              <Route path="/profile" element={<ProfilePage />} />
             </Route>
 
             <Route path="*" element={<NotFoundPage />} />

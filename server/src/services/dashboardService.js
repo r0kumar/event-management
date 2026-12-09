@@ -43,7 +43,8 @@ export async function getOrganizationDashboard(organizationId) {
       .limit(5)
       .select(
         'name slug category startAt endAt mode venue status maxRegistrations totalRemaining bannerUrl'
-      ),
+      )
+      .lean(),
     Event.find({
       organizationId,
       deletedAt: null,
@@ -53,7 +54,8 @@ export async function getOrganizationDashboard(organizationId) {
       .limit(5)
       .select(
         'name slug category startAt endAt mode venue status maxRegistrations totalRemaining bannerUrl'
-      ),
+      )
+      .lean(),
     Registration.find({
       organizationId,
       eventId: { $in: nonDeletedEventIds },
@@ -63,7 +65,8 @@ export async function getOrganizationDashboard(organizationId) {
       .populate('eventId', 'name slug')
       .select(
         'registrationId name email ticketCategoryName status eventId createdAt'
-      ),
+      )
+      .lean(),
   ]);
 
   const recentRegistrations = recentRegistrationDocs.map((reg) => ({

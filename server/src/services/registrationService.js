@@ -6,7 +6,9 @@ import { Organization } from '../models/Organization.js';
 import { Registration } from '../models/Registration.js';
 import { AppError } from '../utils/AppError.js';
 import { PHONE_REGEX } from '../utils/constants.js';
+import { escapeRegex } from '../utils/validators.js';
 import { sendRegistrationConfirmationEmail } from './emailService.js';
+import { toPublicEvent } from './eventPresenter.js';
 import { computeRegistrationState } from './registrationState.js';
 
 const generateRegCode = customAlphabet('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', 8);
@@ -276,13 +278,15 @@ export async function findPublicEventBySlug(slug) {
     deletedAt: null,
     takenDownByAdmin: { $ne: true },
     status: { $in: ['published', 'cancelled'] },
-  });
+  }).lean();
 
   if (!event) {
     throw new AppError('Event not found', 404);
   }
 
-  const org = await Organization.findById(event.organizationId).select('isActive');
+  const org = await Organization.findById(event.organizationId)
+    .select('isActive')
+    .lean();
   if (!org || !org.isActive) {
     throw new AppError('Event not found', 404);
   }
@@ -507,7 +511,8 @@ export async function getPublicRegistrationConfirmation(registrationId) {
 
   const registration = await Registration.findOne({ registrationId: code })
     .populate('eventId', 'name slug startAt endAt timezone mode venue deletedAt')
-    .select('registrationId status ticketCategoryName name eventId');
+    .select('registrationId status ticketCategoryName name eventId')
+    .lean();
 
   if (!registration || !registration.eventId || registration.eventId.deletedAt) {
     throw new AppError('Registration not found', 404);
@@ -530,6 +535,113 @@ export async function getPublicRegistrationConfirmation(registrationId) {
         address: registration.eventId.venue?.address || '',
         mapLink: registration.eventId.venue?.mapLink || '',
       },
+    },
+  };
+}
+
+/**
+ * Release 1 reserved seat back to an event and ticket category (e.g. organizer cancel).
+ */
+export async function releaseSeatForRegistration(eventId, ticketCategoryId) {
+  await Event.updateOne(
+    {
+      _id: eventId,
+      'ticketCategories._id': ticketCategoryId,
+    },
+    {
+      $inc: {
+        totalRemaining: 1,
+        'ticketCategories.$.remaining': 1,
+      },
+    }
+  );
+}
+
+/**
+ * Atomically reserve 1 seat when an organizer restores a cancelled registration.
+ * Uses a single atomic findOneAndUpdate matching capacity invariants (Rule 2).
+ */
+export async function reserveSeatForReconfirmation(eventId, ticketCategoryId) {
+  const updatedEvent = await Event.findOneAndUpdate(
+    {
+      _id: eventId,
+      deletedAt: null,
+      status: { $ne: 'cancelled' },
+      takenDownByAdmin: { $ne: true },
+      totalRemaining: { $gt: 0 },
+      ticketCategories: {
+        $elemMatch: {
+          _id: ticketCategoryId,
+          isActive: true,
+          remaining: { $gt: 0 },
+        },
+      },
+    },
+    {
+      $inc: {
+        totalRemaining: -1,
+        'ticketCategories.$.remaining': -1,
+      },
+    },
+    { new: true }
+  );
+
+  return updatedEvent;
+}
+
+/**
+ * List publicly discoverable published events from active organizations (zero PII).
+ */
+export async function listPublicEvents({
+  search = '',
+  category = 'all',
+  mode = 'all',
+  page = 1,
+  limit = 12,
+} = {}) {
+  const activeOrgIds = await Organization.find({ isActive: true }).distinct('_id');
+  const filter = {
+    organizationId: { $in: activeOrgIds },
+    status: 'published',
+    deletedAt: null,
+    takenDownByAdmin: { $ne: true },
+  };
+
+  if (category && category !== 'all') {
+    filter.category = new RegExp(`^${escapeRegex(category)}$`, 'i');
+  }
+
+  if (mode && mode !== 'all') {
+    filter.mode = mode;
+  }
+
+  if (search) {
+    const regex = new RegExp(escapeRegex(search), 'i');
+    filter.$or = [
+      { name: regex },
+      { category: regex },
+      { description: regex },
+      { 'venue.name': regex },
+    ];
+  }
+
+  const skip = (page - 1) * limit;
+  const [events, total] = await Promise.all([
+    Event.find(filter)
+      .sort({ startAt: 1, createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Event.countDocuments(filter),
+  ]);
+
+  return {
+    events: events.map((evt) => toPublicEvent(evt)),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     },
   };
 }

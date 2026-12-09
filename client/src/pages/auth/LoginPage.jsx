@@ -4,10 +4,14 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
+import { KeyRound, Sparkles } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { Input } from '../../components/ui/Input.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
+
+const DEMO_EMAIL = 'demo@eventhub.dev';
+const DEMO_PASSWORD = 'DemoPass123!';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address'),
@@ -23,6 +27,7 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(loginSchema),
@@ -56,20 +61,31 @@ export function LoginPage() {
     }
   }
 
+  function fillDemoCredentials() {
+    setValue('email', DEMO_EMAIL, { shouldValidate: true });
+    setValue('password', DEMO_PASSWORD, { shouldValidate: true });
+    setServerError('');
+  }
+
   return (
     <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md items-center px-4 py-10">
-      <div className="w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-2xl font-bold text-slate-900">
-          Organization Sign In
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Sign in to manage your events and registrations.
-        </p>
+      <div className="w-full rounded-lg border border-border bg-surface p-6 shadow-card sm:p-8">
+        <div className="mb-5 flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-md bg-nav-active text-white shadow-primary">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className="text-page-title text-text">Organization Sign In</h1>
+            <p className="text-caption text-text-muted">
+              Sign in to manage your events and registrations.
+            </p>
+          </div>
+        </div>
 
         {serverError && (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
+            className="mt-4 rounded-md border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-body text-danger"
           >
             {serverError}
           </div>
@@ -106,15 +122,49 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-600">
+        <p className="mt-6 text-center text-body text-text-muted">
           Don&apos;t have an organization account?{' '}
           <Link
             to="/signup"
-            className="font-medium text-indigo-600 hover:text-indigo-700"
+            className="font-medium text-primary transition-colors hover:text-primary-hover"
           >
             Create one
           </Link>
+          {' · '}
+          <Link
+            to="/explore"
+            className="font-medium text-primary transition-colors hover:text-primary-hover"
+          >
+            Explore public events
+          </Link>
         </p>
+
+        {/* Demo account credentials matching server/scripts/seed.js */}
+        <div className="mt-5 rounded-md border border-primary/25 bg-primary-soft p-3.5 text-caption text-text">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Demo Credentials</span>
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={fillDemoCredentials}
+            >
+              Fill Demo
+            </Button>
+          </div>
+          <p className="mt-2 font-mono text-caption text-text">
+            Email: {DEMO_EMAIL}
+            <br />
+            Password: {DEMO_PASSWORD}
+          </p>
+          <p className="mt-1.5 text-caption text-text-muted">
+            Requires <code className="font-mono">server/.env</code> with{' '}
+            <code className="font-mono">MONGODB_URI</code> and{' '}
+            <code className="font-mono">npm --prefix server run seed</code>.
+          </p>
+        </div>
       </div>
     </main>
   );

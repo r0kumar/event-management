@@ -80,3 +80,9 @@ export const listParticipantsQuerySchema = z
     fromDate: parseDateValue(data.from, false),
     toDate: parseDateValue(data.to, true),
   }));
+
+export const updateParticipantStatusSchema = z.object({
+  status: z.enum(['confirmed', 'cancelled'], {
+    errorMap: () => ({ message: 'Status must be confirmed or cancelled' }),
+  }),
+});

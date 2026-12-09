@@ -113,3 +113,16 @@ export async function downloadParticipantsCsv(eventId, params = {}) {
   );
   return response;
 }
+
+export async function duplicateEvent(eventId) {
+  const { data } = await apiClient.post(`/events/${eventId}/duplicate`);
+  return data.event;
+}
+
+export async function updateParticipantStatus(eventId, registrationId, status) {
+  const { data } = await apiClient.patch(
+    `/events/${eventId}/participants/${encodeURIComponent(registrationId)}/status`,
+    { status }
+  );
+  return data.participant;
+}

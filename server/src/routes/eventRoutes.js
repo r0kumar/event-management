@@ -4,6 +4,7 @@ import {
   closeRegistrations,
   createEvent,
   deleteEvent,
+  duplicateEvent,
   getEvent,
   getEventPreview,
   listEvents,
@@ -21,6 +22,7 @@ import {
   getParticipantDetail,
   getParticipants,
   getStats,
+  patchParticipantStatus,
 } from '../controllers/participantController.js';
 import { loadOwnedEvent } from '../middleware/loadOwnedEvent.js';
 import { parseMultipartJson } from '../middleware/parseMultipartJson.js';
@@ -35,9 +37,13 @@ import {
 import {
   createEventSchema,
   listEventsQuerySchema,
+  updateEventMediaSchema,
   updateEventSchema,
 } from '../validators/eventValidator.js';
-import { listParticipantsQuerySchema } from '../validators/participantValidator.js';
+import {
+  listParticipantsQuerySchema,
+  updateParticipantStatusSchema,
+} from '../validators/participantValidator.js';
 
 const router = Router();
 const eventMediaUpload = upload.fields([
@@ -70,7 +76,13 @@ router.patch(
   patchEvent
 );
 
-router.post('/:eventId/media', loadOwnedEvent, eventMediaUpload, uploadEventMedia);
+router.post(
+  '/:eventId/media',
+  loadOwnedEvent,
+  eventMediaUpload,
+  validate(updateEventMediaSchema),
+  uploadEventMedia
+);
 router.put(
   '/:eventId/tickets',
   loadOwnedEvent,
@@ -109,6 +121,13 @@ router.get(
   loadOwnedEvent,
   getParticipantDetail
 );
+router.patch(
+  '/:eventId/participants/:registrationId/status',
+  loadOwnedEvent,
+  validate(updateParticipantStatusSchema),
+  patchParticipantStatus
+);
+router.post('/:eventId/duplicate', loadOwnedEvent, duplicateEvent);
 router.post('/:eventId/publish', loadOwnedEvent, publishEvent);
 router.post('/:eventId/unpublish', loadOwnedEvent, unpublishEvent);
 router.post(

@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { AlertTriangle, Ban, Clock, Ticket } from 'lucide-react';
 import { submitPublicRegistration } from '../../api/publicApi.js';
 import { formatEventDate } from '../../utils/formatDate.js';
 import { Badge } from '../ui/Badge.jsx';
+import { Checkbox } from '../ui/Checkbox.jsx';
+import { Radio } from '../ui/Radio.jsx';
+import { Spinner } from '../ui/Spinner.jsx';
 
 const PHONE_REGEX = /^\+?[0-9]{7,15}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -78,10 +82,13 @@ function StateBanner({ event }) {
     return (
       <div
         role="alert"
-        className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+        className="rounded-md border border-danger/30 bg-danger-soft p-4 text-body text-text"
       >
-        <p className="font-semibold">Event Cancelled</p>
-        <p className="mt-1">
+        <p className="flex items-center gap-1.5 font-semibold text-danger">
+          <Ban className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Event Cancelled</span>
+        </p>
+        <p className="mt-1 text-caption text-text-muted">
           This event has been cancelled and is no longer accepting registrations.
         </p>
       </div>
@@ -90,9 +97,12 @@ function StateBanner({ event }) {
 
   if (state === 'closed') {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        <p className="font-semibold">Registrations Closed</p>
-        <p className="mt-1">
+      <div className="rounded-md border border-warning/35 bg-warning-soft p-4 text-body text-text">
+        <p className="flex items-center gap-1.5 font-semibold text-warning">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Registrations Closed</span>
+        </p>
+        <p className="mt-1 text-caption text-text-muted">
           The organizer has temporarily closed registrations for this event.
         </p>
       </div>
@@ -101,9 +111,12 @@ function StateBanner({ event }) {
 
   if (state === 'not_started') {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        <p className="font-semibold">Registrations Not Open Yet</p>
-        <p className="mt-1">
+      <div className="rounded-md border border-warning/35 bg-warning-soft p-4 text-body text-text">
+        <p className="flex items-center gap-1.5 font-semibold text-warning">
+          <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Registrations Not Open Yet</span>
+        </p>
+        <p className="mt-1 text-caption text-text-muted">
           Registration opens on{' '}
           {formatEventDate(event.registrationStart, event.timezone)}.
         </p>
@@ -113,9 +126,9 @@ function StateBanner({ event }) {
 
   if (state === 'ended') {
     return (
-      <div className="rounded-xl border border-slate-200 bg-slate-100 p-4 text-sm text-slate-700">
+      <div className="rounded-md border border-border bg-surface-hover p-4 text-body text-text">
         <p className="font-semibold">Registrations Ended</p>
-        <p className="mt-1">
+        <p className="mt-1 text-caption text-text-muted">
           Registration closed on{' '}
           {formatEventDate(event.registrationEnd, event.timezone)}.
         </p>
@@ -125,9 +138,9 @@ function StateBanner({ event }) {
 
   if (state === 'sold_out') {
     return (
-      <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-        <p className="font-semibold">Sold Out</p>
-        <p className="mt-1">
+      <div className="rounded-md border border-danger/30 bg-danger-soft p-4 text-body text-text">
+        <p className="font-semibold text-danger">Sold Out</p>
+        <p className="mt-1 text-caption text-text-muted">
           All available seats for this event have been claimed.
         </p>
       </div>
@@ -268,9 +281,12 @@ export function RegistrationForm({ event, onEventRefresh }) {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm">
+    <div className="rounded-lg border border-border bg-surface p-6 text-text shadow-card">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">Register</h2>
+        <h2 className="flex items-center gap-2 text-card-title text-text">
+          <Ticket className="h-5 w-5 text-primary" aria-hidden="true" />
+          <span>Register</span>
+        </h2>
         {isOpen && (
           <Badge variant="success">
             {event.totalRemaining} seats left
@@ -282,17 +298,17 @@ export function RegistrationForm({ event, onEventRefresh }) {
         <div className="mt-4 space-y-4">
           <StateBanner event={event} />
           {(event.ticketCategories || []).length > 0 && (
-            <div className="space-y-2 opacity-75">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <div className="space-y-2 opacity-80">
+              <p className="text-caption font-semibold uppercase tracking-wider text-text-muted">
                 Ticket Categories
               </p>
               {event.ticketCategories.map((cat) => (
                 <div
                   key={cat._id}
-                  className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-md border border-border bg-surface-hover px-3 py-2 text-caption"
                 >
-                  <span className="font-medium">{cat.name}</span>
-                  <span>
+                  <span className="font-medium text-text">{cat.name}</span>
+                  <span className="text-text-muted">
                     {cat.remaining} / {cat.quantity} remaining
                   </span>
                 </div>
@@ -322,7 +338,7 @@ export function RegistrationForm({ event, onEventRefresh }) {
           {serverError && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
+              className="rounded-md border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-body text-danger"
             >
               {serverError}
             </div>
@@ -330,8 +346,8 @@ export function RegistrationForm({ event, onEventRefresh }) {
 
           {/* Ticket Selector */}
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Select Ticket <span className="text-rose-600">*</span>
+            <p className="mb-2 text-caption font-semibold uppercase tracking-wider text-text-muted">
+              Select Ticket <span className="text-danger">*</span>
             </p>
             <div className="space-y-2">
               {(event.ticketCategories || []).map((cat) => {
@@ -340,16 +356,20 @@ export function RegistrationForm({ event, onEventRefresh }) {
                 return (
                   <label
                     key={cat._id}
-                    className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 text-sm transition-colors ${
+                    className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3.5 text-body transition-all ${
                       soldOut
-                        ? 'cursor-not-allowed border-slate-200 bg-slate-50 opacity-60'
+                        ? 'cursor-not-allowed border-border bg-surface-muted opacity-60'
                         : selected
-                        ? 'border-indigo-600 bg-indigo-50/50'
-                        : 'border-slate-200 hover:border-slate-300'
+                        ? 'border-primary bg-primary-soft/60'
+                        : 'border-border-strong bg-surface hover:bg-surface-hover'
                     }`}
                     style={
                       selected && !soldOut
-                        ? { borderColor: 'var(--ev-primary)' }
+                        ? {
+                            borderColor: 'var(--ev-primary)',
+                            backgroundColor:
+                              'color-mix(in srgb, var(--ev-primary) 10%, transparent)',
+                          }
                         : undefined
                     }
                   >
@@ -368,12 +388,13 @@ export function RegistrationForm({ event, onEventRefresh }) {
                             return copy;
                           });
                         }}
-                        className="mt-1 h-4 w-4"
+                        className="mt-1 h-4 w-4 accent-primary"
+                        style={{ accentColor: 'var(--ev-primary)' }}
                       />
                       <div>
-                        <p className="font-semibold text-slate-900">{cat.name}</p>
+                        <p className="font-semibold text-text">{cat.name}</p>
                         {cat.description && (
-                          <p className="text-xs text-slate-500">
+                          <p className="text-caption text-text-muted">
                             {cat.description}
                           </p>
                         )}
@@ -387,7 +408,7 @@ export function RegistrationForm({ event, onEventRefresh }) {
               })}
             </div>
             {fieldErrors.ticketCategoryId && (
-              <p className="mt-1 text-xs text-rose-600">
+              <p className="mt-1 text-caption text-danger">
                 {fieldErrors.ticketCategoryId}
               </p>
             )}
@@ -398,21 +419,21 @@ export function RegistrationForm({ event, onEventRefresh }) {
             {sortedFields.map((field) => {
               const errMsg = fieldErrors[field.key];
               const fieldId = `reg-field-${field.key}`;
-              const inputCls = `block w-full rounded-lg border px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 ${
+              const inputCls = `block w-full rounded-md border bg-surface px-3 py-2 text-body text-text placeholder:text-text-muted/70 focus:outline-none focus:ring-2 ${
                 errMsg
-                  ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200'
-                  : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
+                  ? 'border-danger focus:border-danger focus:ring-danger-soft'
+                  : 'border-border-strong focus:border-primary focus:ring-primary-soft'
               }`;
 
               return (
                 <div key={field.key}>
                   <label
                     htmlFor={fieldId}
-                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                    className="mb-1.5 block text-body font-medium text-text"
                   >
                     {field.label}
                     {field.required && (
-                      <span className="ml-0.5 text-rose-600">*</span>
+                      <span className="ml-0.5 text-danger">*</span>
                     )}
                   </label>
 
@@ -444,47 +465,35 @@ export function RegistrationForm({ event, onEventRefresh }) {
                   )}
 
                   {field.type === 'radio' && (
-                    <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                    <div className="space-y-2 rounded-md border border-border bg-surface-hover/50 p-3">
                       {(field.options || []).map((opt) => (
-                        <label
+                        <Radio
                           key={opt}
-                          className="flex cursor-pointer items-center gap-2 text-sm text-slate-700"
-                        >
-                          <input
-                            type="radio"
-                            name={fieldId}
-                            value={opt}
-                            checked={answers[field.key] === opt}
-                            onChange={() => setAnswer(field.key, opt)}
-                            className="h-4 w-4"
-                          />
-                          <span>{opt}</span>
-                        </label>
+                          name={fieldId}
+                          value={opt}
+                          checked={answers[field.key] === opt}
+                          onChange={() => setAnswer(field.key, opt)}
+                          label={opt}
+                        />
                       ))}
                     </div>
                   )}
 
                   {field.type === 'checkbox' && (
-                    <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                    <div className="space-y-2 rounded-md border border-border bg-surface-hover/50 p-3">
                       {(field.options || []).map((opt) => {
                         const selectedList = Array.isArray(answers[field.key])
                           ? answers[field.key]
                           : [];
                         return (
-                          <label
+                          <Checkbox
                             key={opt}
-                            className="flex cursor-pointer items-center gap-2 text-sm text-slate-700"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={selectedList.includes(opt)}
-                              onChange={() =>
-                                toggleCheckboxOption(field.key, opt)
-                              }
-                              className="h-4 w-4 rounded"
-                            />
-                            <span>{opt}</span>
-                          </label>
+                            checked={selectedList.includes(opt)}
+                            onChange={() =>
+                              toggleCheckboxOption(field.key, opt)
+                            }
+                            label={opt}
+                          />
                         );
                       })}
                     </div>
@@ -514,7 +523,7 @@ export function RegistrationForm({ event, onEventRefresh }) {
                   )}
 
                   {errMsg && (
-                    <p role="alert" className="mt-1 text-xs text-rose-600">
+                    <p role="alert" className="mt-1 text-caption text-danger">
                       {errMsg}
                     </p>
                   )}
@@ -526,10 +535,15 @@ export function RegistrationForm({ event, onEventRefresh }) {
           <button
             type="submit"
             disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-body font-medium text-white shadow-primary transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             style={{ backgroundColor: 'var(--ev-primary)' }}
           >
-            {submitting ? 'Submitting Registration...' : 'Complete Free Registration'}
+            {submitting && <Spinner size="sm" label="Submitting..." />}
+            <span>
+              {submitting
+                ? 'Submitting Registration...'
+                : 'Complete Free Registration'}
+            </span>
           </button>
         </form>
       )}

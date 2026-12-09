@@ -3,6 +3,10 @@ import { Registration } from '../models/Registration.js';
 import { AppError } from '../utils/AppError.js';
 import { escapeRegex } from '../utils/validators.js';
 import { getEventCompletenessErrors } from './publishService.js';
+import {
+  releaseSeatForRegistration,
+  reserveSeatForReconfirmation,
+} from './registrationService.js';
 import { computeRegistrationState } from './registrationState.js';
 
 const FIXED_CORE_KEYS = new Set(['name', 'email', 'phone']);
@@ -138,7 +142,8 @@ export async function listEventParticipants(event, query) {
       .limit(limit)
       .select(
         'registrationId name email phone ticketCategoryId ticketCategoryName status emailSent createdAt'
-      ),
+      )
+      .lean(),
     Registration.countDocuments(filter),
   ]);
 
@@ -168,12 +173,68 @@ export async function getEventParticipantDetail(event, idOrCode) {
         registrationId: raw.toUpperCase(),
       };
 
-  const participant = await Registration.findOne(query);
+  const participant = await Registration.findOne(query).lean();
   if (!participant) {
     throw new AppError('Participant not found', 404);
   }
 
   return participant;
+}
+
+/**
+ * Cancel or restore an existing participant registration while keeping
+ * event/ticket seat counters strictly synchronized.
+ */
+export async function updateEventParticipantStatus(event, idOrCode, nextStatus) {
+  const existing = await getEventParticipantDetail(event, idOrCode);
+
+  if (existing.status === nextStatus) {
+    return existing;
+  }
+
+  if (nextStatus === 'cancelled') {
+    // Atomically flip confirmed -> cancelled before releasing 1 seat so double-clicks cannot double-release
+    const updated = await Registration.findOneAndUpdate(
+      { _id: existing._id, eventId: event._id, status: 'confirmed' },
+      { $set: { status: 'cancelled' } },
+      { new: true }
+    );
+    if (!updated) {
+      return getEventParticipantDetail(event, idOrCode);
+    }
+
+    await releaseSeatForRegistration(event._id, updated.ticketCategoryId);
+    return updated;
+  }
+
+  // Restoring cancelled -> confirmed requires an available seat reserved atomically
+  if (event.status === 'cancelled') {
+    throw new AppError('Cannot restore registrations on a cancelled event', 400);
+  }
+
+  const reserved = await reserveSeatForReconfirmation(
+    event._id,
+    existing.ticketCategoryId
+  );
+  if (!reserved) {
+    throw new AppError(
+      'Cannot restore registration: no active seats remain in this ticket category or event',
+      409
+    );
+  }
+
+  const updated = await Registration.findOneAndUpdate(
+    { _id: existing._id, eventId: event._id, status: 'cancelled' },
+    { $set: { status: 'confirmed' } },
+    { new: true }
+  );
+
+  if (!updated) {
+    await releaseSeatForRegistration(event._id, existing.ticketCategoryId);
+    return getEventParticipantDetail(event, idOrCode);
+  }
+
+  return updated;
 }
 
 /**

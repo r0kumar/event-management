@@ -155,18 +155,18 @@ export function SignupPage() {
 
   return (
     <main className="mx-auto max-w-lg px-4 py-10">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-2xl font-bold text-slate-900">
+      <div className="rounded-lg border border-border bg-surface p-6 shadow-card sm:p-8">
+        <h1 className="text-page-title text-text">
           Create Organization Account
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-body text-text-muted">
           Launch event landing pages and collect free registrations.
         </p>
 
         {serverError && (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
+            className="mt-4 rounded-md border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-body text-danger"
           >
             {serverError}
           </div>
@@ -234,7 +234,7 @@ export function SignupPage() {
           <div>
             <label
               htmlFor="org-logo"
-              className="mb-1.5 block text-sm font-medium text-slate-700"
+              className="mb-1.5 block text-body font-medium text-text"
             >
               Organization Logo (optional)
             </label>
@@ -243,7 +243,7 @@ export function SignupPage() {
                 <img
                   src={logoPreview}
                   alt="Selected logo preview"
-                  className="h-14 w-14 rounded-lg border border-slate-200 object-cover"
+                  className="h-14 w-14 rounded-md border border-border object-cover"
                 />
               )}
               <div className="min-w-0 flex-1">
@@ -252,9 +252,9 @@ export function SignupPage() {
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   onChange={handleLogoChange}
-                  className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                  className="block w-full text-body text-text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-caption file:font-semibold file:text-primary hover:file:bg-primary/20"
                 />
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-caption text-text-muted">
                   JPEG, PNG, or WebP up to 2MB.
                 </p>
               </div>
@@ -265,7 +265,7 @@ export function SignupPage() {
               )}
             </div>
             {logoError && (
-              <p role="alert" className="mt-1 text-xs text-rose-600">
+              <p role="alert" className="mt-1 text-caption text-danger">
                 {logoError}
               </p>
             )}
@@ -281,11 +281,11 @@ export function SignupPage() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-600">
+        <p className="mt-6 text-center text-body text-text-muted">
           Already have an account?{' '}
           <Link
             to="/login"
-            className="font-medium text-indigo-600 hover:text-indigo-700"
+            className="font-medium text-primary transition-colors hover:text-primary-hover"
           >
             Sign in
           </Link>

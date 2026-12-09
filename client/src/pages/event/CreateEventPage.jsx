@@ -4,11 +4,14 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
+import { Check, MapPin, Video } from 'lucide-react';
 import { createEvent } from '../../api/eventApi.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { validateImageFile } from '../../utils/fileValidation.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { Input } from '../../components/ui/Input.jsx';
+import { PageHeader } from '../../components/ui/PageHeader.jsx';
+import { Select } from '../../components/ui/Select.jsx';
 
 const PHONE_REGEX = /^\+?[0-9]{7,15}$/;
 
@@ -233,6 +236,39 @@ export function CreateEventPage() {
     }
   }
 
+  async function goToStep(targetStep) {
+    if (targetStep < step) {
+      setStep(targetStep);
+      return;
+    }
+    if (targetStep === step) return;
+    if (step === 1) {
+      const ok = await trigger(['name', 'category', 'description', 'timezone']);
+      if (!ok) return;
+      if (targetStep === 2) {
+        setStep(2);
+        return;
+      }
+      const fields =
+        mode === 'offline'
+          ? ['startAt', 'endAt', 'mode', 'venueName', 'venueAddress', 'venueMapLink']
+          : ['startAt', 'endAt', 'mode', 'onlineLink'];
+      const ok2 = await trigger(fields);
+      if (ok2) setStep(3);
+    } else if (step === 2 && targetStep === 3) {
+      await goNext();
+    }
+  }
+
+  function handleFormSubmit(e) {
+    if (step < 3) {
+      e.preventDefault();
+      goNext();
+      return;
+    }
+    handleSubmit(onSubmit)(e);
+  }
+
   async function onSubmit(values) {
     if (bannerError || logoError) return;
 
@@ -281,70 +317,102 @@ export function CreateEventPage() {
     } catch (err) {
       const data = err.response?.data;
       if (Array.isArray(data?.errors)) {
+        const fieldMap = {
+          name: { name: 'name', step: 1 },
+          category: { name: 'category', step: 1 },
+          description: { name: 'description', step: 1 },
+          timezone: { name: 'timezone', step: 1 },
+          startAt: { name: 'startAt', step: 2 },
+          endAt: { name: 'endAt', step: 2 },
+          'venue.name': { name: 'venueName', step: 2 },
+          'venue.address': { name: 'venueAddress', step: 2 },
+          'venue.mapLink': { name: 'venueMapLink', step: 2 },
+          onlineLink: { name: 'onlineLink', step: 2 },
+          'organizer.email': { name: 'organizerEmail', step: 3 },
+          'organizer.phone': { name: 'organizerPhone', step: 3 },
+          'contact.email': { name: 'contactEmail', step: 3 },
+          'contact.phone': { name: 'contactPhone', step: 3 },
+        };
+        let earliestStep = 3;
         data.errors.forEach(({ field, message }) => {
-          if (field === 'endAt') {
-            setError('endAt', { type: 'server', message });
-            setStep(2);
+          const target = fieldMap[field];
+          if (target) {
+            setError(target.name, { type: 'server', message });
+            earliestStep = Math.min(earliestStep, target.step);
           }
         });
+        setStep(earliestStep);
       }
       setServerError(data?.message || 'Failed to create event draft.');
     }
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Create New Event
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Create a draft in 3 steps, then customize tickets, form fields, and
-            landing page.
-          </p>
-        </div>
-        <Link to="/events">
-          <Button variant="ghost" size="sm">
-            Cancel
-          </Button>
-        </Link>
-      </div>
+    <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        className="mb-6"
+        title="Create New Event"
+        subtitle="Create a draft in 3 steps, then customize tickets, form fields, and landing page."
+        actions={
+          <Link to="/events">
+            <Button variant="ghost" size="sm">
+              Cancel
+            </Button>
+          </Link>
+        }
+      />
 
-      {/* Stepper */}
-      <ol className="mb-6 grid grid-cols-3 gap-2">
+      {/* Materio Interactive Horizontal Stepper */}
+      <ol className="mb-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {STEPS.map((item) => {
           const active = step === item.id;
           const completed = step > item.id;
           return (
-            <li
-              key={item.id}
-              className={`rounded-lg border px-3 py-2.5 text-center text-xs font-medium sm:text-sm ${
-                active
-                  ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                  : completed
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-slate-200 bg-white text-slate-500'
-              }`}
-            >
-              <span className="mr-1 font-bold">{item.id}.</span>
-              {item.title}
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => goToStep(item.id)}
+                className={`flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left text-body font-medium transition-all ${
+                  active
+                    ? 'border-primary bg-primary-soft text-primary shadow-card'
+                    : completed
+                    ? 'border-success/30 bg-success-soft text-success hover:border-success/60'
+                    : 'border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text'
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-caption font-bold ${
+                    active
+                      ? 'bg-primary text-white shadow-primary'
+                      : completed
+                      ? 'bg-success text-white'
+                      : 'bg-surface-muted text-text-muted'
+                  }`}
+                >
+                  {completed ? (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    item.id
+                  )}
+                </span>
+                <span className="truncate">{item.title}</span>
+              </button>
             </li>
           );
         })}
       </ol>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="rounded-lg border border-border bg-surface p-6 shadow-card sm:p-8">
         {serverError && (
           <div
             role="alert"
-            className="mb-5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
+            className="mb-5 rounded-md border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-body text-danger"
           >
             {serverError}
           </div>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+        <form onSubmit={handleFormSubmit} className="space-y-5">
           {step === 1 && (
             <div className="space-y-4">
               <Input
@@ -356,50 +424,32 @@ export function CreateEventPage() {
               />
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="category"
-                    className="mb-1.5 block text-sm font-medium text-slate-700"
-                  >
-                    Category <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    id="category"
-                    className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                    {...register('category')}
-                  >
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.category?.message && (
-                    <p className="mt-1 text-xs text-rose-600">
-                      {errors.category.message}
-                    </p>
-                  )}
-                </div>
+                <Select
+                  id="category"
+                  label="Category"
+                  required
+                  error={errors.category?.message}
+                  {...register('category')}
+                >
+                  {CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </Select>
 
-                <div>
-                  <label
-                    htmlFor="timezone"
-                    className="mb-1.5 block text-sm font-medium text-slate-700"
-                  >
-                    Timezone
-                  </label>
-                  <select
-                    id="timezone"
-                    className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                    {...register('timezone')}
-                  >
-                    {TIMEZONES.map((tz) => (
-                      <option key={tz} value={tz}>
-                        {tz}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Select
+                  id="timezone"
+                  label="Timezone"
+                  error={errors.timezone?.message}
+                  {...register('timezone')}
+                >
+                  {TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {tz}
+                    </option>
+                  ))}
+                </Select>
               </div>
 
               <Input
@@ -433,15 +483,15 @@ export function CreateEventPage() {
               </div>
 
               <div>
-                <p className="mb-1.5 text-sm font-medium text-slate-700">
-                  Event Mode <span className="text-rose-600">*</span>
+                <p className="mb-1.5 text-body font-medium text-text">
+                  Event Mode <span className="text-danger">*</span>
                 </p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label
-                    className={`flex cursor-pointer items-center justify-center rounded-lg border px-4 py-2.5 text-sm font-medium ${
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-md border px-4 py-2.5 text-body font-medium transition-all ${
                       mode === 'offline'
-                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                        : 'border-slate-300 text-slate-700'
+                        ? 'border-primary bg-primary-soft text-primary'
+                        : 'border-border-strong bg-surface text-text-muted hover:bg-surface-hover hover:text-text'
                     }`}
                   >
                     <input
@@ -450,13 +500,14 @@ export function CreateEventPage() {
                       className="sr-only"
                       {...register('mode')}
                     />
-                    In-Person (Offline)
+                    <MapPin className="h-4 w-4" aria-hidden="true" />
+                    <span>In-Person (Offline)</span>
                   </label>
                   <label
-                    className={`flex cursor-pointer items-center justify-center rounded-lg border px-4 py-2.5 text-sm font-medium ${
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-md border px-4 py-2.5 text-body font-medium transition-all ${
                       mode === 'online'
-                        ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                        : 'border-slate-300 text-slate-700'
+                        ? 'border-primary bg-primary-soft text-primary'
+                        : 'border-border-strong bg-surface text-text-muted hover:bg-surface-hover hover:text-text'
                     }`}
                   >
                     <input
@@ -465,13 +516,14 @@ export function CreateEventPage() {
                       className="sr-only"
                       {...register('mode')}
                     />
-                    Virtual (Online)
+                    <Video className="h-4 w-4" aria-hidden="true" />
+                    <span>Virtual (Online)</span>
                   </label>
                 </div>
               </div>
 
               {mode === 'offline' ? (
-                <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <div className="space-y-4 rounded-lg border border-border bg-surface-hover/50 p-4">
                   <Input
                     label="Venue Name"
                     placeholder="Bengaluru Convention Center"
@@ -494,7 +546,7 @@ export function CreateEventPage() {
                   />
                 </div>
               ) : (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <div className="rounded-lg border border-border bg-surface-hover/50 p-4">
                   <Input
                     label="Online Meeting / Stream URL"
                     type="url"
@@ -511,7 +563,7 @@ export function CreateEventPage() {
           {step === 3 && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-subhead font-semibold text-text">
                   Organizer Details
                 </h2>
                 <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -537,7 +589,7 @@ export function CreateEventPage() {
               </div>
 
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-subhead font-semibold text-text">
                   Attendee Support Contact
                 </h2>
                 <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -558,18 +610,33 @@ export function CreateEventPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="banner-upload"
-                    className="mb-1.5 block text-sm font-medium text-slate-700"
-                  >
-                    Event Banner (optional)
-                  </label>
+                <div className="rounded-lg border border-border bg-surface-hover/40 p-4">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="banner-upload"
+                      className="block text-body font-medium text-text"
+                    >
+                      Event Banner (optional)
+                    </label>
+                    {bannerFile && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setBannerFile(null);
+                          setBannerPreview('');
+                          setBannerError('');
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
                   {bannerPreview && (
                     <img
                       src={bannerPreview}
                       alt="Banner preview"
-                      className="mb-2 h-28 w-full rounded-lg border border-slate-200 object-cover"
+                      className="mb-2 h-28 w-full rounded-md border border-border object-cover"
                     />
                   )}
                   <input
@@ -577,28 +644,43 @@ export function CreateEventPage() {
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(e) => handleImageSelect(e, 'banner')}
-                    className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700"
+                    className="block w-full text-body text-text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-caption file:font-semibold file:text-primary hover:file:bg-primary/20"
                   />
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-caption text-text-muted">
                     JPEG, PNG, WebP up to 2MB.
                   </p>
                   {bannerError && (
-                    <p className="mt-1 text-xs text-rose-600">{bannerError}</p>
+                    <p className="mt-1 text-caption text-danger">{bannerError}</p>
                   )}
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="logo-upload"
-                    className="mb-1.5 block text-sm font-medium text-slate-700"
-                  >
-                    Event Logo (optional)
-                  </label>
+                <div className="rounded-lg border border-border bg-surface-hover/40 p-4">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="logo-upload"
+                      className="block text-body font-medium text-text"
+                    >
+                      Event Logo (optional)
+                    </label>
+                    {logoFile && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setLogoFile(null);
+                          setLogoPreview('');
+                          setLogoError('');
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
                   {logoPreview && (
                     <img
                       src={logoPreview}
                       alt="Logo preview"
-                      className="mb-2 h-20 w-20 rounded-lg border border-slate-200 object-cover"
+                      className="mb-2 h-20 w-20 rounded-md border border-border object-cover"
                     />
                   )}
                   <input
@@ -606,13 +688,13 @@ export function CreateEventPage() {
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(e) => handleImageSelect(e, 'logo')}
-                    className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700"
+                    className="block w-full text-body text-text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-caption file:font-semibold file:text-primary hover:file:bg-primary/20"
                   />
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-caption text-text-muted">
                     JPEG, PNG, WebP up to 2MB.
                   </p>
                   {logoError && (
-                    <p className="mt-1 text-xs text-rose-600">{logoError}</p>
+                    <p className="mt-1 text-caption text-danger">{logoError}</p>
                   )}
                 </div>
               </div>
@@ -620,7 +702,7 @@ export function CreateEventPage() {
           )}
 
           {/* Wizard Navigation */}
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+          <div className="flex items-center justify-between border-t border-border pt-4">
             {step > 1 ? (
               <Button
                 variant="secondary"

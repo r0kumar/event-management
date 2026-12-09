@@ -10,6 +10,7 @@ import {
   loginOrg,
   logoutOrg,
   registerOrg,
+  updateOrgProfile,
 } from '../api/authApi.js';
 
 export const AuthContext = createContext(null);
@@ -55,6 +56,12 @@ export function AuthProvider({ children }) {
     setOrganization(null);
   }, []);
 
+  const updateProfile = useCallback(async (formData) => {
+    const org = await updateOrgProfile(formData);
+    setOrganization(org);
+    return org;
+  }, []);
+
   const value = useMemo(
     () => ({
       organization,
@@ -63,8 +70,9 @@ export function AuthProvider({ children }) {
       register,
       logout,
       refreshMe,
+      updateProfile,
     }),
-    [organization, loading, login, register, logout, refreshMe]
+    [organization, loading, login, register, logout, refreshMe, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

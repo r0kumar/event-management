@@ -23,3 +23,8 @@ export async function fetchCurrentOrg() {
   const { data } = await apiClient.get('/auth/me');
   return data.organization;
 }
+
+export async function updateOrgProfile(formData) {
+  const { data } = await apiClient.patch('/auth/me', formData);
+  return data.organization;
+}

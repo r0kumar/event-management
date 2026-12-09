@@ -10,16 +10,16 @@ export function EmptyState({
 }) {
   return (
     <div
-      className={`flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center ${className}`}
+      className={`flex flex-col items-center justify-center rounded-lg border border-dashed border-border-strong bg-surface px-6 py-12 text-center shadow-card ${className}`}
     >
       {icon && (
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary">
           {icon}
         </div>
       )}
-      <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+      <h3 className="text-subhead font-semibold text-text">{title}</h3>
       {description && (
-        <p className="mt-1 max-w-md text-sm text-slate-600">{description}</p>
+        <p className="mt-1 max-w-md text-body text-text-muted">{description}</p>
       )}
       {action && <div className="mt-4">{action}</div>}
     </div>

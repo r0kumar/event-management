@@ -1,3 +1,5 @@
+import { ExternalLink, MapPin, Video } from 'lucide-react';
+
 function toSafeHttpUrl(url) {
   if (!url) return '';
   try {
@@ -19,31 +21,48 @@ export function VenueSection({ section, event }) {
   const note = overrides.note || '';
 
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-white/60 p-4 text-sm">
+    <div className="rounded-lg border border-[color:var(--ev-border)] bg-[color:var(--ev-surface)] p-5 text-body shadow-card">
       {event.mode === 'online' ? (
-        <div className="space-y-1.5">
-          <p className="font-semibold">Online Virtual Event</p>
-          <p className="opacity-80">
-            {note ||
-              'Access link and joining instructions are shared with confirmed registrants.'}
-          </p>
+        <div className="flex items-start gap-3">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-white"
+            style={{ backgroundColor: 'var(--ev-primary)' }}
+          >
+            <Video className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="space-y-1">
+            <p className="font-semibold">Online Virtual Event</p>
+            <p className="opacity-80">
+              {note ||
+                'Access link and joining instructions are shared with confirmed registrants.'}
+            </p>
+          </div>
         </div>
       ) : (
-        <div className="space-y-1.5">
-          <p className="font-semibold">{venueName || 'Venue TBD'}</p>
-          {address && <p className="opacity-80">{address}</p>}
-          {note && <p className="text-xs opacity-75">{note}</p>}
-          {mapLink && (
-            <a
-              href={mapLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-block text-xs font-semibold underline"
-              style={{ color: 'var(--ev-primary)' }}
-            >
-              Open in Google Maps &rarr;
-            </a>
-          )}
+        <div className="flex items-start gap-3">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-white"
+            style={{ backgroundColor: 'var(--ev-primary)' }}
+          >
+            <MapPin className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <p className="font-semibold">{venueName || 'Venue TBD'}</p>
+            {address && <p className="opacity-80">{address}</p>}
+            {note && <p className="text-caption opacity-75">{note}</p>}
+            {mapLink && (
+              <a
+                href={mapLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 inline-flex items-center gap-1 text-caption font-semibold underline"
+                style={{ color: 'var(--ev-primary)' }}
+              >
+                <span>Open in Google Maps</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            )}
+          </div>
         </div>
       )}
     </div>

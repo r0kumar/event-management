@@ -32,15 +32,17 @@ export function AboutSection({ section, event }) {
   if (cleanHtml) {
     return (
       <div
-        className="space-y-3 text-sm leading-relaxed opacity-90 [&_a]:underline [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+        className="space-y-3 rounded-lg border border-[color:var(--ev-border)] bg-[color:var(--ev-surface)] p-5 text-body leading-relaxed opacity-95 shadow-card [&_a]:underline [&_h2]:text-card-title [&_h3]:text-subhead [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
         dangerouslySetInnerHTML={{ __html: cleanHtml }}
       />
     );
   }
 
   return (
-    <p className="whitespace-pre-line text-sm leading-relaxed opacity-90">
-      {event.description || 'Event details coming soon.'}
-    </p>
+    <div className="rounded-lg border border-[color:var(--ev-border)] bg-[color:var(--ev-surface)] p-5 shadow-card">
+      <p className="whitespace-pre-line text-body leading-relaxed opacity-90">
+        {event.description || 'Event details coming soon.'}
+      </p>
+    </div>
   );
 }

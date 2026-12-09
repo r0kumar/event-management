@@ -5,6 +5,7 @@ import {
   getClearCookieOptions,
   loginOrganization,
   registerOrganization,
+  updateOrganizationProfile,
 } from '../services/authService.js';
 
 /**
@@ -44,3 +45,15 @@ export function logout(_req, res) {
 export function me(req, res) {
   res.status(200).json({ organization: req.organization });
 }
+
+/**
+ * PATCH /api/auth/me
+ */
+export const updateMe = asyncHandler(async (req, res) => {
+  const organization = await updateOrganizationProfile(
+    req.user.id,
+    req.body,
+    req.file
+  );
+  res.status(200).json({ organization });
+});

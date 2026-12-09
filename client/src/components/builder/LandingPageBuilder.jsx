@@ -1,11 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import {
+  ArrowDown,
+  ArrowUp,
+  Eye,
+  EyeOff,
+  Monitor,
+  Plus,
+  Save,
+  Smartphone,
+  Ticket,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import DOMPurify from 'dompurify';
 import { updateEventLandingPage } from '../../api/eventApi.js';
 import { uploadImage } from '../../api/uploadApi.js';
 import { validateImageFile } from '../../utils/fileValidation.js';
+import { ClassicTemplate } from '../landing/ClassicTemplate.jsx';
 import { Badge } from '../ui/Badge.jsx';
 import { Button } from '../ui/Button.jsx';
 import { Input } from '../ui/Input.jsx';
+import { Select } from '../ui/Select.jsx';
+import { Textarea } from '../ui/Textarea.jsx';
+import { Toggle } from '../ui/Toggle.jsx';
 
 const FONT_ALLOWLIST = [
   'Inter',
@@ -14,6 +33,44 @@ const FONT_ALLOWLIST = [
   'Roboto',
   'Merriweather',
   'JetBrains Mono',
+];
+
+const THEME_PRESETS = [
+  {
+    name: 'Materio Purple',
+    primaryColor: '#9155fd',
+    backgroundColor: '#ffffff',
+    textColor: '#3a3541',
+    fontFamily: 'Inter',
+  },
+  {
+    name: 'Midnight Dark',
+    primaryColor: '#9155fd',
+    backgroundColor: '#28243d',
+    textColor: '#e7e3fc',
+    fontFamily: 'Inter',
+  },
+  {
+    name: 'Ocean Summit',
+    primaryColor: '#0284c7',
+    backgroundColor: '#f8fafc',
+    textColor: '#0f172a',
+    fontFamily: 'Plus Jakarta Sans',
+  },
+  {
+    name: 'Emerald Tech',
+    primaryColor: '#059669',
+    backgroundColor: '#ffffff',
+    textColor: '#1f2937',
+    fontFamily: 'Poppins',
+  },
+  {
+    name: 'Editorial Warm',
+    primaryColor: '#b45309',
+    backgroundColor: '#fffbeb',
+    textColor: '#292524',
+    fontFamily: 'Merriweather',
+  },
 ];
 
 const SECTION_CATALOG = [
@@ -43,9 +100,9 @@ function normalizeLandingState(event) {
   return {
     template: 'classic',
     theme: {
-      primaryColor: lp.theme?.primaryColor || '#4f46e5',
+      primaryColor: lp.theme?.primaryColor || '#9155fd',
       backgroundColor: lp.theme?.backgroundColor || '#ffffff',
-      textColor: lp.theme?.textColor || '#0f172a',
+      textColor: lp.theme?.textColor || '#3a3541',
       fontFamily: lp.theme?.fontFamily || 'Inter',
     },
     hero: {
@@ -57,9 +114,49 @@ function normalizeLandingState(event) {
   };
 }
 
+function BuilderPreviewTicketCard({ event }) {
+  const tickets = (event.ticketCategories || []).filter((t) => t.isActive !== false);
+  return (
+    <div className="rounded-lg border border-border bg-surface p-5 text-text shadow-card">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-card-title text-text">
+          <Ticket className="h-4 w-4 text-primary" aria-hidden="true" />
+          <span>Registration</span>
+        </h3>
+        <Badge variant="info">Live Preview</Badge>
+      </div>
+      <div className="mt-3 space-y-2">
+        {tickets.length === 0 ? (
+          <p className="rounded-md border border-dashed border-border p-3 text-caption text-text-muted">
+            Configure tickets in the Tickets tab to display live passes here.
+          </p>
+        ) : (
+          tickets.map((cat, i) => (
+            <div
+              key={cat._id || i}
+              className="flex items-center justify-between rounded-md border border-border bg-surface-hover/60 px-3 py-2 text-caption"
+            >
+              <span className="font-medium text-text">{cat.name}</span>
+              <span className="text-text-muted">
+                {cat.remaining ?? cat.quantity} left
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+      <div
+        className="mt-4 rounded-md px-4 py-2 text-center text-body font-medium text-white"
+        style={{ backgroundColor: 'var(--ev-primary)' }}
+      >
+        Complete Registration
+      </div>
+    </div>
+  );
+}
+
 /**
- * Landing page builder: hero, theme controls, section enable/order/remove,
- * per-type section editors, and image uploads via POST /api/uploads.
+ * Landing page builder: real-time split-screen ClassicTemplate preview, theme presets,
+ * hero editor, section enable/reorder/remove, item reordering, and image uploads.
  */
 export function LandingPageBuilder({ event, onUpdated, onDirtyChange }) {
   const [state, setState] = useState(() => normalizeLandingState(event));
@@ -68,6 +165,10 @@ export function LandingPageBuilder({ event, onUpdated, onDirtyChange }) {
   const [uploadingKey, setUploadingKey] = useState('');
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
+
+  const [showPreview, setShowPreview] = useState(true);
+  const [previewDevice, setPreviewDevice] = useState('desktop');
+  const [aboutPreviewMode, setAboutPreviewMode] = useState(false);
 
   useEffect(() => {
     setState(normalizeLandingState(event));
@@ -96,6 +197,19 @@ export function LandingPageBuilder({ event, onUpdated, onDirtyChange }) {
     return SECTION_CATALOG.filter((item) => !present.has(item.type));
   }, [state.sections]);
 
+  const livePreviewEvent = useMemo(
+    () => ({
+      ...event,
+      landingPage: {
+        template: 'classic',
+        theme: state.theme,
+        hero: state.hero,
+        sections: state.sections,
+      },
+    }),
+    [event, state]
+  );
+
   function mutate(updater) {
     setState((prev) => updater(prev));
     setDirty(true);
@@ -107,6 +221,19 @@ export function LandingPageBuilder({ event, onUpdated, onDirtyChange }) {
       ...prev,
       theme: { ...prev.theme, [key]: value },
     }));
+  }
+
+  function applyThemePreset(preset) {
+    mutate((prev) => ({
+      ...prev,
+      theme: {
+        primaryColor: preset.primaryColor,
+        backgroundColor: preset.backgroundColor,
+        textColor: preset.textColor,
+        fontFamily: preset.fontFamily,
+      },
+    }));
+    toast.success(`Applied "${preset.name}" theme preset`);
   }
 
   function updateHero(key, value) {
@@ -211,8 +338,47 @@ export function LandingPageBuilder({ event, onUpdated, onDirtyChange }) {
       !HEX_REGEX.test(state.theme.backgroundColor) ||
       !HEX_REGEX.test(state.theme.textColor)
     ) {
-      setError('Theme colors must be valid 6-digit hex values (e.g. #4f46e5).');
+      setError('Theme colors must be valid 6-digit hex values (e.g. #9155fd).');
       return;
+    }
+
+    for (const sec of state.sections) {
+      if (!sec.title?.trim()) {
+        setError(`Section "${sec.type}" must have a heading.`);
+        return;
+      }
+      if (sec.type === 'schedule') {
+        const bad = (sec.content?.items || []).find(
+          (it) => !it.time?.trim() || !it.title?.trim()
+        );
+        if (bad) {
+          setError('Every schedule item requires both a time and a session title.');
+          return;
+        }
+      }
+      if (sec.type === 'speakers') {
+        const bad = (sec.content?.items || []).find((it) => !it.name?.trim());
+        if (bad) {
+          setError('Every speaker card requires a speaker name.');
+          return;
+        }
+      }
+      if (sec.type === 'sponsors') {
+        const bad = (sec.content?.items || []).find((it) => !it.name?.trim());
+        if (bad) {
+          setError('Every sponsor card requires a sponsor name.');
+          return;
+        }
+      }
+      if (sec.type === 'faqs') {
+        const bad = (sec.content?.items || []).find(
+          (it) => !it.question?.trim() || !it.answer?.trim()
+        );
+        if (bad) {
+          setError('Every FAQ item requires both a question and an answer.');
+          return;
+        }
+      }
     }
 
     try {
@@ -249,20 +415,36 @@ export function LandingPageBuilder({ event, onUpdated, onDirtyChange }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-6 shadow-card sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">
-            Landing Page Builder
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Customize theme colors, typography, hero banner text, and ordered
-            page sections.
+          <h2 className="text-card-title text-text">Landing Page Builder</h2>
+          <p className="mt-1 text-body text-text-muted">
+            Customize theme presets, colors, typography, hero banner, and
+            ordered sections with instant live preview.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {dirty && <Badge variant="warning">Unsaved changes</Badge>}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setShowPreview((p) => !p)}
+          >
+            {showPreview ? (
+              <>
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+                <span>Hide Live Preview</span>
+              </>
+            ) : (
+              <>
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                <span>Show Live Preview</span>
+              </>
+            )}
+          </Button>
           <Button onClick={handleSave} loading={saving} disabled={isCancelled}>
-            Save Page
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>Save Page</span>
           </Button>
         </div>
       </div>
@@ -270,422 +452,523 @@ export function LandingPageBuilder({ event, onUpdated, onDirtyChange }) {
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="rounded-md border border-danger/30 bg-danger-soft px-4 py-3 text-body text-danger"
         >
           {error}
         </div>
       )}
 
-      {/* Theme Controls */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 className="text-base font-semibold text-slate-900">Theme</h3>
-        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { key: 'primaryColor', label: 'Primary Color' },
-            { key: 'backgroundColor', label: 'Background Color' },
-            { key: 'textColor', label: 'Text Color' },
-          ].map(({ key, label }) => (
-            <div key={key}>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                {label}
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  disabled={isCancelled}
-                  value={
-                    HEX_REGEX.test(state.theme[key])
-                      ? state.theme[key]
-                      : '#000000'
-                  }
-                  onChange={(e) => updateTheme(key, e.target.value)}
-                  className="h-9 w-11 cursor-pointer rounded border border-slate-300 bg-white p-0.5"
-                />
-                <input
-                  type="text"
-                  disabled={isCancelled}
-                  value={state.theme[key]}
-                  onChange={(e) => updateTheme(key, e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-sm"
-                />
-              </div>
-            </div>
-          ))}
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Font Family
-            </label>
-            <select
-              disabled={isCancelled}
-              value={state.theme.fontFamily}
-              onChange={(e) => updateTheme('fontFamily', e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-            >
-              {FONT_ALLOWLIST.map((font) => (
-                <option key={font} value={font}>
-                  {font}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Theme Preview Swatch */}
-        <div
-          className="mt-4 rounded-lg border border-slate-200 p-4"
-          style={{
-            backgroundColor: state.theme.backgroundColor,
-            color: state.theme.textColor,
-            fontFamily: state.theme.fontFamily,
-          }}
-        >
-          <p className="text-sm font-semibold">
-            Theme Preview: {state.hero.heading || event.name}
-          </p>
-          <span
-            className="mt-2 inline-block rounded-md px-3 py-1 text-xs font-medium text-white"
-            style={{ backgroundColor: state.theme.primaryColor }}
-          >
-            Register Button Accent
-          </span>
-        </div>
-      </section>
-
-      {/* Hero Controls */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 className="text-base font-semibold text-slate-900">Hero Section</h3>
-        <div className="mt-4 space-y-4">
-          <Input
-            label="Hero Heading"
-            placeholder={event.name}
-            disabled={isCancelled}
-            value={state.hero.heading}
-            onChange={(e) => updateHero('heading', e.target.value)}
-          />
-          <Input
-            label="Subheading"
-            placeholder="One concise tagline summarizing your event..."
-            disabled={isCancelled}
-            value={state.hero.subheading}
-            onChange={(e) => updateHero('subheading', e.target.value)}
-          />
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Highlights (up to 6 badges)
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {state.hero.highlights.map((item, idx) => (
-                <span
-                  key={`${item}-${idx}`}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-800"
-                >
-                  {item}
-                  {!isCancelled && (
+      <div
+        className={`grid grid-cols-1 gap-6 ${
+          showPreview ? 'xl:grid-cols-12' : ''
+        }`}
+      >
+        {/* Editor Column */}
+        <div className={`space-y-6 ${showPreview ? 'xl:col-span-7' : ''}`}>
+          {/* Theme Controls & Presets */}
+          <section className="rounded-lg border border-border bg-surface p-6 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-subhead font-semibold text-text">Theme</h3>
+              {!isCancelled && (
+                <div className="flex flex-wrap gap-1.5">
+                  {THEME_PRESETS.map((preset) => (
                     <button
+                      key={preset.name}
                       type="button"
-                      onClick={() => removeHighlight(idx)}
-                      className="hover:text-rose-600"
+                      onClick={() => applyThemePreset(preset)}
+                      className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-surface-hover px-2.5 py-1 text-caption font-medium text-text transition-colors hover:border-primary/50"
                     >
-                      &times;
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-border"
+                        style={{ backgroundColor: preset.primaryColor }}
+                      />
+                      <span>{preset.name}</span>
                     </button>
-                  )}
-                </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {[
+                { key: 'primaryColor', label: 'Primary Color' },
+                { key: 'backgroundColor', label: 'Background Color' },
+                { key: 'textColor', label: 'Text Color' },
+              ].map(({ key, label }) => (
+                <div key={key}>
+                  <label className="mb-1.5 block text-body font-medium text-text">
+                    {label}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      disabled={isCancelled}
+                      value={
+                        HEX_REGEX.test(state.theme[key])
+                          ? state.theme[key]
+                          : '#3a3541'
+                      }
+                      onChange={(e) => updateTheme(key, e.target.value)}
+                      className="h-9 w-11 shrink-0 cursor-pointer rounded-md border border-border-strong bg-surface p-0.5"
+                    />
+                    <input
+                      type="text"
+                      disabled={isCancelled}
+                      value={state.theme[key]}
+                      onChange={(e) => updateTheme(key, e.target.value)}
+                      className="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 font-mono text-body text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft"
+                    />
+                  </div>
+                </div>
               ))}
+
+              <Select
+                label="Font Family"
+                disabled={isCancelled}
+                value={state.theme.fontFamily}
+                onChange={(e) => updateTheme('fontFamily', e.target.value)}
+              >
+                {FONT_ALLOWLIST.map((font) => (
+                  <option key={font} value={font}>
+                    {font}
+                  </option>
+                ))}
+              </Select>
             </div>
-            {!isCancelled && (
-              <div className="mt-2 flex gap-2">
-                <input
-                  type="text"
-                  placeholder="e.g. Free Certificates"
-                  value={highlightInput}
-                  onChange={(e) => setHighlightInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addHighlight();
-                    }
-                  }}
-                  className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-                <Button variant="secondary" size="sm" onClick={addHighlight}>
-                  Add
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
+          </section>
 
-      {/* Sections */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-base font-semibold text-slate-900">
-            Page Sections ({state.sections.length})
-          </h3>
-          {missingSectionTypes.length > 0 && !isCancelled && (
-            <div className="flex flex-wrap gap-2">
-              {missingSectionTypes.map((item) => (
-                <Button
-                  key={item.type}
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => addSection(item)}
-                >
-                  + Add {item.label}
-                </Button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {state.sections.map((section, idx) => (
-          <div
-            key={section.type}
-            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <Badge variant={section.enabled ? 'success' : 'neutral'}>
-                  {section.type.toUpperCase()}
-                </Badge>
-                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    disabled={isCancelled}
-                    checked={section.enabled}
-                    onChange={(e) =>
-                      updateSection(idx, { enabled: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                  />
-                  Enabled
-                </label>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isCancelled || idx === 0}
-                  onClick={() => moveSection(idx, -1)}
-                >
-                  ↑
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isCancelled || idx === state.sections.length - 1}
-                  onClick={() => moveSection(idx, 1)}
-                >
-                  ↓
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isCancelled}
-                  onClick={() => removeSection(idx)}
-                  className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                >
-                  Remove
-                </Button>
-              </div>
-            </div>
-
+          {/* Hero Controls */}
+          <section className="rounded-lg border border-border bg-surface p-6 shadow-card">
+            <h3 className="text-subhead font-semibold text-text">Hero Section</h3>
             <div className="mt-4 space-y-4">
               <Input
-                label="Section Heading"
+                label="Hero Heading"
+                placeholder={event.name}
                 disabled={isCancelled}
-                value={section.title}
-                onChange={(e) => updateSection(idx, { title: e.target.value })}
+                value={state.hero.heading}
+                onChange={(e) => updateHero('heading', e.target.value)}
+              />
+              <Input
+                label="Subheading"
+                placeholder="One concise tagline summarizing your event..."
+                disabled={isCancelled}
+                value={state.hero.subheading}
+                onChange={(e) => updateHero('subheading', e.target.value)}
               />
 
-              {/* Per-type editors */}
-              {section.type === 'about' && (
-                <div>
-                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-sm font-medium text-slate-700">
-                      About Content (HTML supported, sanitized on save)
-                    </label>
-                    {!isCancelled && (
-                      <div className="flex flex-wrap gap-1">
-                        {[
-                          { label: 'Bold', snippet: '<strong>text</strong>' },
-                          { label: 'Heading', snippet: '<h3>Subheading</h3>' },
-                          {
-                            label: 'List',
-                            snippet: '<ul><li>Point 1</li><li>Point 2</li></ul>',
-                          },
-                          {
-                            label: 'Link',
-                            snippet: '<a href="https://example.com">Link</a>',
-                          },
-                        ].map((btn) => (
-                          <button
-                            key={btn.label}
-                            type="button"
-                            onClick={() =>
-                              updateSectionContent(idx, {
-                                html: `${section.content?.html || ''}${
-                                  section.content?.html ? '\n' : ''
-                                }${btn.snippet}`,
-                              })
-                            }
-                            className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100"
-                          >
-                            +{btn.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <textarea
-                    rows={5}
-                    disabled={isCancelled}
-                    value={section.content?.html || ''}
-                    onChange={(e) =>
-                      updateSectionContent(idx, { html: e.target.value })
-                    }
-                    placeholder="<p>Share the full story, agenda highlights, and who should attend...</p>"
-                    className="block w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900"
-                  />
+              <div>
+                <label className="mb-1.5 block text-body font-medium text-text">
+                  Highlights (up to 6 badges)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {state.hero.highlights.map((item, idx) => (
+                    <span
+                      key={`${item}-${idx}`}
+                      className="inline-flex items-center gap-1.5 rounded-pill bg-primary-soft px-3 py-1 text-caption font-medium text-primary"
+                    >
+                      {item}
+                      {!isCancelled && (
+                        <button
+                          type="button"
+                          onClick={() => removeHighlight(idx)}
+                          aria-label={`Remove highlight ${item}`}
+                          className="transition-colors hover:text-danger"
+                        >
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
                 </div>
-              )}
-
-              {section.type === 'schedule' && (
-                <ScheduleEditor
-                  items={section.content?.items || []}
-                  disabled={isCancelled}
-                  onChange={(items) => updateSectionContent(idx, { items })}
-                />
-              )}
-
-              {section.type === 'speakers' && (
-                <SpeakersEditor
-                  items={section.content?.items || []}
-                  disabled={isCancelled}
-                  uploadingKey={uploadingKey}
-                  onUpload={(file, itemIdx, onUrl) =>
-                    handleAssetUpload(file, `speaker-${itemIdx}`, onUrl)
-                  }
-                  onChange={(items) => updateSectionContent(idx, { items })}
-                />
-              )}
-
-              {section.type === 'sponsors' && (
-                <SponsorsEditor
-                  items={section.content?.items || []}
-                  disabled={isCancelled}
-                  uploadingKey={uploadingKey}
-                  onUpload={(file, itemIdx, onUrl) =>
-                    handleAssetUpload(file, `sponsor-${itemIdx}`, onUrl)
-                  }
-                  onChange={(items) => updateSectionContent(idx, { items })}
-                />
-              )}
-
-              {section.type === 'faqs' && (
-                <FaqsEditor
-                  items={section.content?.items || []}
-                  disabled={isCancelled}
-                  onChange={(items) => updateSectionContent(idx, { items })}
-                />
-              )}
-
-              {section.type === 'venue' && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Input
-                    label="Override Venue Name (optional)"
-                    placeholder={event.venue?.name || 'Uses main event venue'}
-                    disabled={isCancelled}
-                    value={section.content?.venueName || ''}
-                    onChange={(e) =>
-                      updateSectionContent(idx, {
-                        ...section.content,
-                        venueName: e.target.value,
-                      })
-                    }
-                  />
-                  <Input
-                    label="Override Map Link (optional)"
-                    type="url"
-                    placeholder={event.venue?.mapLink || 'https://maps.google.com/...'}
-                    disabled={isCancelled}
-                    value={section.content?.mapLink || ''}
-                    onChange={(e) =>
-                      updateSectionContent(idx, {
-                        ...section.content,
-                        mapLink: e.target.value,
-                      })
-                    }
-                  />
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Override Address / Directions Note (optional)"
-                      placeholder={event.venue?.address || 'Parking or entry instructions'}
-                      disabled={isCancelled}
-                      value={section.content?.note || ''}
-                      onChange={(e) =>
-                        updateSectionContent(idx, {
-                          ...section.content,
-                          note: e.target.value,
-                        })
-                      }
+                {!isCancelled && (
+                  <div className="mt-2.5 flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="e.g. Free Certificates"
+                      value={highlightInput}
+                      onChange={(e) => setHighlightInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addHighlight();
+                        }
+                      }}
+                      className="flex-1 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-body text-text placeholder:text-text-muted/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-soft"
                     />
+                    <Button variant="secondary" size="sm" onClick={addHighlight}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Add</span>
+                    </Button>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+            </div>
+          </section>
 
-              {section.type === 'contact' && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Input
-                    label="Override Contact Email (optional)"
-                    type="email"
-                    placeholder={event.contact?.email || 'Uses main event contact'}
-                    disabled={isCancelled}
-                    value={section.content?.email || ''}
-                    onChange={(e) =>
-                      updateSectionContent(idx, {
-                        ...section.content,
-                        email: e.target.value,
-                      })
-                    }
-                  />
-                  <Input
-                    label="Override Contact Phone (optional)"
-                    placeholder={event.contact?.phone || '+919876543210'}
-                    disabled={isCancelled}
-                    value={section.content?.phone || ''}
-                    onChange={(e) =>
-                      updateSectionContent(idx, {
-                        ...section.content,
-                        phone: e.target.value,
-                      })
-                    }
-                  />
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Support Note (optional)"
-                      placeholder="Available 9 AM - 6 PM IST"
-                      disabled={isCancelled}
-                      value={section.content?.note || ''}
-                      onChange={(e) =>
-                        updateSectionContent(idx, {
-                          ...section.content,
-                          note: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
+          {/* Sections */}
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-subhead font-semibold text-text">
+                Page Sections ({state.sections.length})
+              </h3>
+              {missingSectionTypes.length > 0 && !isCancelled && (
+                <div className="flex flex-wrap gap-2">
+                  {missingSectionTypes.map((item) => (
+                    <Button
+                      key={item.type}
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => addSection(item)}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Add {item.label}</span>
+                    </Button>
+                  ))}
                 </div>
               )}
             </div>
-          </div>
-        ))}
-      </section>
+
+            {state.sections.map((section, idx) => (
+              <div
+                key={section.type}
+                className="rounded-lg border border-border bg-surface p-5 shadow-card"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Badge variant={section.enabled ? 'success' : 'neutral'}>
+                      {section.type.toUpperCase()}
+                    </Badge>
+                    <Toggle
+                      label="Enabled"
+                      disabled={isCancelled}
+                      checked={section.enabled}
+                      onChange={(e) =>
+                        updateSection(idx, { enabled: e.target.checked })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={isCancelled || idx === 0}
+                      onClick={() => moveSection(idx, -1)}
+                      aria-label={`Move ${section.title || section.type} up`}
+                    >
+                      <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={isCancelled || idx === state.sections.length - 1}
+                      onClick={() => moveSection(idx, 1)}
+                      aria-label={`Move ${section.title || section.type} down`}
+                    >
+                      <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={isCancelled}
+                      onClick={() => removeSection(idx)}
+                      className="text-danger hover:bg-danger-soft hover:text-danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Remove</span>
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-4">
+                  <Input
+                    label="Section Heading"
+                    disabled={isCancelled}
+                    value={section.title}
+                    onChange={(e) =>
+                      updateSection(idx, { title: e.target.value })
+                    }
+                  />
+
+                  {section.type === 'about' && (
+                    <div>
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-body font-medium text-text">
+                          About Content (HTML supported, sanitized on save)
+                        </label>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {!isCancelled && !aboutPreviewMode && (
+                            <>
+                              {[
+                                { label: 'Bold', snippet: '<strong>text</strong>' },
+                                { label: 'Heading', snippet: '<h3>Subheading</h3>' },
+                                {
+                                  label: 'List',
+                                  snippet: '<ul><li>Point 1</li><li>Point 2</li></ul>',
+                                },
+                                {
+                                  label: 'Link',
+                                  snippet: '<a href="https://example.com">Link</a>',
+                                },
+                              ].map((btn) => (
+                                <button
+                                  key={btn.label}
+                                  type="button"
+                                  onClick={() =>
+                                    updateSectionContent(idx, {
+                                      html: `${section.content?.html || ''}${
+                                        section.content?.html ? '\n' : ''
+                                      }${btn.snippet}`,
+                                    })
+                                  }
+                                  className="rounded-sm border border-border bg-surface-hover px-2 py-0.5 text-caption font-medium text-text-muted transition-colors hover:border-primary/40 hover:text-primary"
+                                >
+                                  +{btn.label}
+                                </button>
+                              ))}
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setAboutPreviewMode((m) => !m)}
+                            className="rounded-sm border border-primary/30 bg-primary-soft px-2 py-0.5 text-caption font-medium text-primary"
+                          >
+                            {aboutPreviewMode ? 'Edit HTML' : 'Format Preview'}
+                          </button>
+                        </div>
+                      </div>
+                      {aboutPreviewMode ? (
+                        <div
+                          className="min-h-[120px] rounded-md border border-border bg-surface-hover/60 p-3.5 text-body [&_a]:underline [&_h3]:text-subhead [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                          dangerouslySetInnerHTML={{
+                            __html: DOMPurify.sanitize(
+                              section.content?.html || '<p>No HTML entered yet.</p>'
+                            ),
+                          }}
+                        />
+                      ) : (
+                        <Textarea
+                          rows={5}
+                          disabled={isCancelled}
+                          value={section.content?.html || ''}
+                          onChange={(e) =>
+                            updateSectionContent(idx, { html: e.target.value })
+                          }
+                          placeholder="<p>Share the full story, agenda highlights, and who should attend...</p>"
+                          className="font-mono text-caption"
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  {section.type === 'schedule' && (
+                    <ScheduleEditor
+                      items={section.content?.items || []}
+                      disabled={isCancelled}
+                      onChange={(items) => updateSectionContent(idx, { items })}
+                    />
+                  )}
+
+                  {section.type === 'speakers' && (
+                    <SpeakersEditor
+                      items={section.content?.items || []}
+                      disabled={isCancelled}
+                      uploadingKey={uploadingKey}
+                      onUpload={(file, itemIdx, onUrl) =>
+                        handleAssetUpload(file, `speaker-${itemIdx}`, onUrl)
+                      }
+                      onChange={(items) => updateSectionContent(idx, { items })}
+                    />
+                  )}
+
+                  {section.type === 'sponsors' && (
+                    <SponsorsEditor
+                      items={section.content?.items || []}
+                      disabled={isCancelled}
+                      uploadingKey={uploadingKey}
+                      onUpload={(file, itemIdx, onUrl) =>
+                        handleAssetUpload(file, `sponsor-${itemIdx}`, onUrl)
+                      }
+                      onChange={(items) => updateSectionContent(idx, { items })}
+                    />
+                  )}
+
+                  {section.type === 'faqs' && (
+                    <FaqsEditor
+                      items={section.content?.items || []}
+                      disabled={isCancelled}
+                      onChange={(items) => updateSectionContent(idx, { items })}
+                    />
+                  )}
+
+                  {section.type === 'venue' && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Input
+                        label="Override Venue Name (optional)"
+                        placeholder={event.venue?.name || 'Uses main event venue'}
+                        disabled={isCancelled}
+                        value={section.content?.venueName || ''}
+                        onChange={(e) =>
+                          updateSectionContent(idx, {
+                            ...section.content,
+                            venueName: e.target.value,
+                          })
+                        }
+                      />
+                      <Input
+                        label="Override Map Link (optional)"
+                        type="url"
+                        placeholder={
+                          event.venue?.mapLink || 'https://maps.google.com/...'
+                        }
+                        disabled={isCancelled}
+                        value={section.content?.mapLink || ''}
+                        onChange={(e) =>
+                          updateSectionContent(idx, {
+                            ...section.content,
+                            mapLink: e.target.value,
+                          })
+                        }
+                      />
+                      <div className="sm:col-span-2">
+                        <Input
+                          label="Override Address / Directions Note (optional)"
+                          placeholder={
+                            event.venue?.address || 'Parking or entry instructions'
+                          }
+                          disabled={isCancelled}
+                          value={section.content?.note || ''}
+                          onChange={(e) =>
+                            updateSectionContent(idx, {
+                              ...section.content,
+                              note: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {section.type === 'contact' && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Input
+                        label="Override Contact Email (optional)"
+                        type="email"
+                        placeholder={
+                          event.contact?.email || 'Uses main event contact'
+                        }
+                        disabled={isCancelled}
+                        value={section.content?.email || ''}
+                        onChange={(e) =>
+                          updateSectionContent(idx, {
+                            ...section.content,
+                            email: e.target.value,
+                          })
+                        }
+                      />
+                      <Input
+                        label="Override Contact Phone (optional)"
+                        placeholder={event.contact?.phone || '+919876543210'}
+                        disabled={isCancelled}
+                        value={section.content?.phone || ''}
+                        onChange={(e) =>
+                          updateSectionContent(idx, {
+                            ...section.content,
+                            phone: e.target.value,
+                          })
+                        }
+                      />
+                      <div className="sm:col-span-2">
+                        <Input
+                          label="Support Note (optional)"
+                          placeholder="Available 9 AM - 6 PM IST"
+                          disabled={isCancelled}
+                          value={section.content?.note || ''}
+                          onChange={(e) =>
+                            updateSectionContent(idx, {
+                              ...section.content,
+                              note: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </section>
+        </div>
+
+        {/* Live Split-Screen Visual Preview Column */}
+        {showPreview && (
+          <aside className="xl:col-span-5">
+            <div className="sticky top-20 overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+              <div className="flex items-center justify-between border-b border-border bg-surface-hover px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <Eye className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span className="text-caption font-semibold uppercase tracking-wider text-text-muted">
+                    Live Landing Preview
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 rounded-md border border-border bg-surface p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('desktop')}
+                    aria-label="Desktop preview width"
+                    className={`rounded-sm p-1 transition-colors ${
+                      previewDevice === 'desktop'
+                        ? 'bg-primary text-white'
+                        : 'text-text-muted hover:text-text'
+                    }`}
+                  >
+                    <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('mobile')}
+                    aria-label="Mobile preview width"
+                    className={`rounded-sm p-1 transition-colors ${
+                      previewDevice === 'mobile'
+                        ? 'bg-primary text-white'
+                        : 'text-text-muted hover:text-text'
+                    }`}
+                  >
+                    <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-[75vh] overflow-y-auto bg-bg p-3">
+                <div
+                  className={`mx-auto overflow-hidden rounded-md border border-border shadow-sm ${
+                    previewDevice === 'mobile' ? 'max-w-[375px]' : 'w-full'
+                  }`}
+                >
+                  <ClassicTemplate
+                    embedded
+                    event={livePreviewEvent}
+                    registrationSlot={
+                      <BuilderPreviewTicketCard event={livePreviewEvent} />
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          </aside>
+        )}
+      </div>
     </div>
   );
+}
+
+function reorderItems(items, index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= items.length) return items;
+  const next = [...items];
+  const [moved] = next.splice(index, 1);
+  next.splice(target, 0, moved);
+  return next;
 }
 
 function ScheduleEditor({ items, disabled, onChange }) {
@@ -698,45 +981,72 @@ function ScheduleEditor({ items, disabled, onChange }) {
       {items.map((item, idx) => (
         <div
           key={idx}
-          className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12"
+          className="space-y-2 rounded-md border border-border bg-surface-hover/60 p-3.5"
         >
-          <div className="sm:col-span-3">
-            <Input
-              label="Time"
-              placeholder="10:00 AM"
-              disabled={disabled}
-              value={item.time || ''}
-              onChange={(e) => patchItem(idx, { time: e.target.value })}
-            />
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-caption text-text-muted">
+              Session #{idx + 1}
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || idx === 0}
+                onClick={() => onChange(reorderItems(items, idx, -1))}
+                aria-label="Move session up"
+              >
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || idx === items.length - 1}
+                onClick={() => onChange(reorderItems(items, idx, 1))}
+                aria-label="Move session down"
+              >
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                onClick={() => onChange(items.filter((_, i) => i !== idx))}
+                aria-label="Remove schedule item"
+                className="text-danger hover:bg-danger-soft hover:text-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
-          <div className="sm:col-span-4">
-            <Input
-              label="Title"
-              placeholder="Opening Keynote"
-              disabled={disabled}
-              value={item.title || ''}
-              onChange={(e) => patchItem(idx, { title: e.target.value })}
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <Input
-              label="Description"
-              placeholder="Short summary..."
-              disabled={disabled}
-              value={item.description || ''}
-              onChange={(e) => patchItem(idx, { description: e.target.value })}
-            />
-          </div>
-          <div className="flex items-end sm:col-span-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              onClick={() => onChange(items.filter((_, i) => i !== idx))}
-              className="text-rose-600"
-            >
-              &times;
-            </Button>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div className="sm:col-span-3">
+              <Input
+                label="Time"
+                placeholder="10:00 AM"
+                disabled={disabled}
+                value={item.time || ''}
+                onChange={(e) => patchItem(idx, { time: e.target.value })}
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <Input
+                label="Title"
+                placeholder="Opening Keynote"
+                disabled={disabled}
+                value={item.title || ''}
+                onChange={(e) => patchItem(idx, { title: e.target.value })}
+              />
+            </div>
+            <div className="sm:col-span-5">
+              <Input
+                label="Description"
+                placeholder="Short summary..."
+                disabled={disabled}
+                value={item.description || ''}
+                onChange={(e) => patchItem(idx, { description: e.target.value })}
+              />
+            </div>
           </div>
         </div>
       ))}
@@ -744,9 +1054,12 @@ function ScheduleEditor({ items, disabled, onChange }) {
         variant="secondary"
         size="sm"
         disabled={disabled}
-        onClick={() => onChange([...items, { time: '', title: '', description: '' }])}
+        onClick={() =>
+          onChange([...items, { time: '', title: '', description: '' }])
+        }
       >
-        + Add Schedule Item
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Add Schedule Item</span>
       </Button>
     </div>
   );
@@ -762,8 +1075,43 @@ function SpeakersEditor({ items, disabled, uploadingKey, onUpload, onChange }) {
       {items.map((item, idx) => (
         <div
           key={idx}
-          className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
+          className="space-y-3 rounded-md border border-border bg-surface-hover/60 p-3.5"
         >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-caption text-text-muted">
+              Speaker #{idx + 1}
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || idx === 0}
+                onClick={() => onChange(reorderItems(items, idx, -1))}
+                aria-label="Move speaker up"
+              >
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || idx === items.length - 1}
+                onClick={() => onChange(reorderItems(items, idx, 1))}
+                aria-label="Move speaker down"
+              >
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                onClick={() => onChange(items.filter((_, i) => i !== idx))}
+                className="text-danger hover:bg-danger-soft hover:text-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
               label="Speaker Name"
@@ -792,15 +1140,18 @@ function SpeakersEditor({ items, disabled, uploadingKey, onUpload, onChange }) {
                 <img
                   src={item.photoUrl}
                   alt={item.name || 'Speaker'}
-                  className="h-12 w-12 rounded-full border border-slate-200 object-cover"
+                  className="h-12 w-12 rounded-full border border-border object-cover"
                 />
               )}
-              <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                {uploadingKey === `speaker-${idx}`
-                  ? 'Uploading...'
-                  : item.photoUrl
-                  ? 'Replace Photo'
-                  : 'Upload Photo'}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-caption font-medium text-text transition-colors hover:bg-surface-hover">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {uploadingKey === `speaker-${idx}`
+                    ? 'Uploading...'
+                    : item.photoUrl
+                    ? 'Replace Photo'
+                    : 'Upload Photo'}
+                </span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -817,16 +1168,16 @@ function SpeakersEditor({ items, disabled, uploadingKey, onUpload, onChange }) {
                   className="sr-only"
                 />
               </label>
+              {item.photoUrl && !disabled && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => patchItem(idx, { photoUrl: '' })}
+                >
+                  Clear Photo
+                </Button>
+              )}
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              onClick={() => onChange(items.filter((_, i) => i !== idx))}
-              className="text-rose-600"
-            >
-              Remove Speaker
-            </Button>
           </div>
         </div>
       ))}
@@ -838,7 +1189,8 @@ function SpeakersEditor({ items, disabled, uploadingKey, onUpload, onChange }) {
           onChange([...items, { name: '', role: '', bio: '', photoUrl: '' }])
         }
       >
-        + Add Speaker
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Add Speaker</span>
       </Button>
     </div>
   );
@@ -854,8 +1206,43 @@ function SponsorsEditor({ items, disabled, uploadingKey, onUpload, onChange }) {
       {items.map((item, idx) => (
         <div
           key={idx}
-          className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
+          className="space-y-3 rounded-md border border-border bg-surface-hover/60 p-3.5"
         >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-caption text-text-muted">
+              Sponsor #{idx + 1}
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || idx === 0}
+                onClick={() => onChange(reorderItems(items, idx, -1))}
+                aria-label="Move sponsor up"
+              >
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || idx === items.length - 1}
+                onClick={() => onChange(reorderItems(items, idx, 1))}
+                aria-label="Move sponsor down"
+              >
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                onClick={() => onChange(items.filter((_, i) => i !== idx))}
+                className="text-danger hover:bg-danger-soft hover:text-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
               label="Sponsor Name"
@@ -878,15 +1265,18 @@ function SponsorsEditor({ items, disabled, uploadingKey, onUpload, onChange }) {
                 <img
                   src={item.logoUrl}
                   alt={item.name || 'Sponsor'}
-                  className="h-10 w-24 rounded border border-slate-200 bg-white object-contain p-1"
+                  className="h-10 w-24 rounded-sm border border-border bg-white object-contain p-1"
                 />
               )}
-              <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                {uploadingKey === `sponsor-${idx}`
-                  ? 'Uploading...'
-                  : item.logoUrl
-                  ? 'Replace Logo'
-                  : 'Upload Logo'}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-caption font-medium text-text transition-colors hover:bg-surface-hover">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {uploadingKey === `sponsor-${idx}`
+                    ? 'Uploading...'
+                    : item.logoUrl
+                    ? 'Replace Logo'
+                    : 'Upload Logo'}
+                </span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -903,16 +1293,16 @@ function SponsorsEditor({ items, disabled, uploadingKey, onUpload, onChange }) {
                   className="sr-only"
                 />
               </label>
+              {item.logoUrl && !disabled && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => patchItem(idx, { logoUrl: '' })}
+                >
+                  Clear Logo
+                </Button>
+              )}
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              onClick={() => onChange(items.filter((_, i) => i !== idx))}
-              className="text-rose-600"
-            >
-              Remove Sponsor
-            </Button>
           </div>
         </div>
       ))}
@@ -924,7 +1314,8 @@ function SponsorsEditor({ items, disabled, uploadingKey, onUpload, onChange }) {
           onChange([...items, { name: '', logoUrl: '', link: '' }])
         }
       >
-        + Add Sponsor
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Add Sponsor</span>
       </Button>
     </div>
   );
@@ -940,8 +1331,43 @@ function FaqsEditor({ items, disabled, onChange }) {
       {items.map((item, idx) => (
         <div
           key={idx}
-          className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3"
+          className="space-y-2 rounded-md border border-border bg-surface-hover/60 p-3.5"
         >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-caption text-text-muted">
+              FAQ #{idx + 1}
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || idx === 0}
+                onClick={() => onChange(reorderItems(items, idx, -1))}
+                aria-label="Move FAQ up"
+              >
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || idx === items.length - 1}
+                onClick={() => onChange(reorderItems(items, idx, 1))}
+                aria-label="Move FAQ down"
+              >
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                onClick={() => onChange(items.filter((_, i) => i !== idx))}
+                className="text-danger hover:bg-danger-soft hover:text-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
           <Input
             label="Question"
             disabled={disabled}
@@ -956,17 +1382,6 @@ function FaqsEditor({ items, disabled, onChange }) {
             value={item.answer || ''}
             onChange={(e) => patchItem(idx, { answer: e.target.value })}
           />
-          <div className="flex justify-end">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              onClick={() => onChange(items.filter((_, i) => i !== idx))}
-              className="text-rose-600"
-            >
-              Remove FAQ
-            </Button>
-          </div>
         </div>
       ))}
       <Button
@@ -975,7 +1390,8 @@ function FaqsEditor({ items, disabled, onChange }) {
         disabled={disabled}
         onClick={() => onChange([...items, { question: '', answer: '' }])}
       >
-        + Add FAQ
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Add FAQ</span>
       </Button>
     </div>
   );

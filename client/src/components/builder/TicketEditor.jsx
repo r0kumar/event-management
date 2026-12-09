@@ -1,18 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import { ArrowDown, ArrowUp, Info, Plus, Save, Trash2 } from 'lucide-react';
 import { updateEventTickets } from '../../api/eventApi.js';
 import { toDatetimeLocalValue } from '../../utils/formatDate.js';
 import { Badge } from '../ui/Badge.jsx';
 import { Button } from '../ui/Button.jsx';
+import { Checkbox } from '../ui/Checkbox.jsx';
 import { Input } from '../ui/Input.jsx';
 
 function buildInitialState(event) {
   const defaultStart = event.registrationStart
     ? toDatetimeLocalValue(event.registrationStart)
     : toDatetimeLocalValue(new Date());
-  const defaultEnd = event.registrationEnd
-    ? toDatetimeLocalValue(event.registrationEnd)
-    : toDatetimeLocalValue(event.startAt);
+  const rawDefaultEnd = event.registrationEnd
+    ? new Date(event.registrationEnd)
+    : event.startAt
+    ? new Date(event.startAt)
+    : new Date(Date.now() + 86400_000);
+  const startDateObj = new Date(defaultStart);
+  const adjustedEnd =
+    rawDefaultEnd <= startDateObj
+      ? new Date(startDateObj.getTime() + 24 * 60 * 60 * 1000)
+      : rawDefaultEnd;
+  const defaultEnd = toDatetimeLocalValue(adjustedEnd);
 
   const categories =
     event.ticketCategories && event.ticketCategories.length > 0
@@ -59,6 +69,8 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
+
+  const hasSavedTickets = (event.ticketCategories || []).length > 0;
 
   useEffect(() => {
     setForm(buildInitialState(event));
@@ -109,6 +121,17 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
         i === index ? { ...cat, ...patch } : cat
       ),
     }));
+  }
+
+  function moveCategory(index, direction) {
+    const target = index + direction;
+    if (target < 0 || target >= form.categories.length) return;
+    markDirty((prev) => {
+      const next = [...prev.categories];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return { ...prev, categories: next };
+    });
   }
 
   function addCategory() {
@@ -227,38 +250,60 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-6 shadow-card sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">
-            Tickets & Registration Window
+          <h2 className="text-card-title text-text">
+            Tickets &amp; Registration Window
           </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Configure free ticket tiers, total event cap, and registration
-            dates.
+          <p className="mt-1 text-body text-text-muted">
+            Configure free ticket tiers, display order, total event cap, and
+            registration dates.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {dirty && <Badge variant="warning">Unsaved changes</Badge>}
+        <div className="flex flex-wrap items-center gap-2">
+          {!hasSavedTickets && <Badge variant="warning">Not saved yet</Badge>}
+          {hasSavedTickets && dirty && (
+            <Badge variant="warning">Unsaved changes</Badge>
+          )}
           <Button type="submit" loading={saving} disabled={isCancelled}>
-            Save Tickets
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>Save Tickets</span>
           </Button>
         </div>
       </div>
 
+      {!hasSavedTickets && (
+        <div className="flex items-start gap-2.5 rounded-md border border-accent/35 bg-accent-soft px-4 py-3 text-body text-text">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+          <p>
+            Starter ticket tier &amp; registration dates are pre-filled below.
+            Adjust them as needed and click <strong>Save Tickets</strong> to
+            enable publishing.
+          </p>
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="rounded-md border border-danger/30 bg-danger-soft px-4 py-3 text-body text-danger"
         >
           {error}
         </div>
       )}
 
       {/* Window & Overall Capacity */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
-          Registration Window & Capacity
-        </h3>
+      <section className="rounded-lg border border-border bg-surface p-6 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-caption font-semibold uppercase tracking-wider text-text-muted">
+            Registration Window &amp; Capacity
+          </h3>
+          <span className="text-caption text-text-muted">
+            Active tickets total:{' '}
+            <strong className="text-text">{activeQuantitySum}</strong> &middot;
+            Confirmed: <strong className="text-text">{totalRegistered}</strong>
+          </span>
+        </div>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Input
             label="Registration Opens"
@@ -310,7 +355,7 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
                   maxRegistrations: activeQuantitySum,
                 }))
               }
-              className="mt-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 disabled:opacity-50"
+              className="mt-1.5 text-caption font-medium text-primary transition-colors hover:text-primary-hover disabled:opacity-50"
             >
               Match active ticket sum ({activeQuantitySum})
             </button>
@@ -319,13 +364,13 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
       </section>
 
       {/* Ticket Categories */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-lg border border-border bg-surface p-6 shadow-card">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">
+            <h3 className="text-card-title text-text">
               Ticket Categories ({form.categories.length})
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-caption text-text-muted">
               Quantities cannot drop below already-confirmed registrations.
             </p>
           </div>
@@ -335,7 +380,8 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
             disabled={isCancelled}
             onClick={addCategory}
           >
-            + Add Category
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Add Category</span>
           </Button>
         </div>
 
@@ -343,8 +389,44 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
           {form.categories.map((cat, idx) => (
             <div
               key={cat._id || `new-${idx}`}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 p-4"
+              className="rounded-md border border-border bg-surface-hover/60 p-4"
             >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+                <span className="font-mono text-caption text-text-muted">
+                  Tier #{idx + 1}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isCancelled || idx === 0}
+                    onClick={() => moveCategory(idx, -1)}
+                    aria-label={`Move ${cat.name || 'category'} up`}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isCancelled || idx === form.categories.length - 1}
+                    onClick={() => moveCategory(idx, 1)}
+                    aria-label={`Move ${cat.name || 'category'} down`}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isCancelled || cat.registered > 0}
+                    onClick={() => removeCategory(idx)}
+                    className="text-danger hover:bg-danger-soft hover:text-danger"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Remove</span>
+                  </Button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
                 <div className="sm:col-span-5">
                   <Input
@@ -371,30 +453,15 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
                     }
                   />
                 </div>
-                <div className="flex flex-col justify-end sm:col-span-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 py-1">
-                    <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        disabled={isCancelled}
-                        checked={cat.isActive}
-                        onChange={(e) =>
-                          updateCategory(idx, { isActive: e.target.checked })
-                        }
-                        className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                      />
-                      Active
-                    </label>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={isCancelled || cat.registered > 0}
-                      onClick={() => removeCategory(idx)}
-                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                    >
-                      Remove
-                    </Button>
-                  </div>
+                <div className="flex items-end pb-2 sm:col-span-4">
+                  <Checkbox
+                    label="Active tier"
+                    disabled={isCancelled}
+                    checked={cat.isActive}
+                    onChange={(e) =>
+                      updateCategory(idx, { isActive: e.target.checked })
+                    }
+                  />
                 </div>
               </div>
 
@@ -411,10 +478,11 @@ export function TicketEditor({ event, onUpdated, onDirtyChange }) {
               </div>
 
               {cat._id && (
-                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                <div className="mt-3 flex flex-wrap gap-2 text-caption">
                   <Badge variant="info">Registered: {cat.registered}</Badge>
                   <Badge variant="neutral">
-                    Remaining: {Math.max(0, Number(cat.quantity || 0) - cat.registered)}
+                    Remaining:{' '}
+                    {Math.max(0, Number(cat.quantity || 0) - cat.registered)}
                   </Badge>
                 </div>
               )}

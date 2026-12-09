@@ -1,18 +1,19 @@
 const VARIANT_CLASSES = {
-  neutral: 'bg-slate-100 text-slate-700',
-  success: 'bg-emerald-100 text-emerald-800',
-  warning: 'bg-amber-100 text-amber-800',
-  danger: 'bg-rose-100 text-rose-800',
-  info: 'bg-indigo-100 text-indigo-800',
+  neutral: 'bg-secondary-soft text-secondary',
+  primary: 'bg-primary-soft text-primary',
+  success: 'bg-success-soft text-success',
+  warning: 'bg-warning-soft text-warning',
+  danger: 'bg-danger-soft text-danger',
+  info: 'bg-accent-soft text-accent',
 };
 
 /**
- * Compact status pill badge.
+ * Soft-tinted Materio status pill badge.
  */
 export function Badge({ variant = 'neutral', children, className = '' }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+      className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-caption font-medium ${
         VARIANT_CLASSES[variant] || VARIANT_CLASSES.neutral
       } ${className}`}
     >
