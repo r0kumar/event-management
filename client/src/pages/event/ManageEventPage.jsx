@@ -3,10 +3,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast';
 import {
   cancelEvent,
+  closeEventRegistrations,
   deleteEvent,
   fetchEvent,
-  fetchEventPreview,
   patchEvent,
+  publishEvent,
+  reopenEventRegistrations,
+  unpublishEvent,
 } from '../../api/eventApi.js';
 import {
   formatEventDate,
@@ -70,9 +73,8 @@ export function ManageEventPage() {
   const [confirmModal, setConfirmModal] = useState(null);
   const [acting, setActing] = useState(false);
 
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewEvent, setPreviewEvent] = useState(null);
+  const [lifecycleLoading, setLifecycleLoading] = useState(false);
+  const [publishErrors, setPublishErrors] = useState([]);
 
   const syncForm = useCallback((evt) => {
     setFormState({
@@ -111,6 +113,7 @@ export function ManageEventPage() {
     setEvent(updatedEvent);
     syncForm(updatedEvent);
     setHasUnsavedChanges(false);
+    setPublishErrors([]);
   }
 
   function handleTabSelect(nextKey) {
@@ -129,17 +132,66 @@ export function ManageEventPage() {
     setPendingTab(null);
   }
 
-  async function handleOpenPreview() {
+  async function handlePublish() {
     try {
-      setPreviewOpen(true);
-      setPreviewLoading(true);
-      const data = await fetchEventPreview(eventId);
-      setPreviewEvent(data);
+      setLifecycleLoading(true);
+      setPublishErrors([]);
+      const res = await publishEvent(eventId);
+      handleEventUpdated(res.event);
+      toast.success('Event is now live!');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to load preview');
-      setPreviewOpen(false);
+      const data = err.response?.data;
+      if (Array.isArray(data?.errors) && data.errors.length > 0) {
+        setPublishErrors(data.errors.map((e) => e.message));
+      }
+      toast.error(data?.message || 'Event is not ready to publish');
     } finally {
-      setPreviewLoading(false);
+      setLifecycleLoading(false);
+    }
+  }
+
+  async function handleUnpublish() {
+    try {
+      setLifecycleLoading(true);
+      const res = await unpublishEvent(eventId);
+      handleEventUpdated(res.event);
+      toast.success('Event moved back to draft (public URL preserved)');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to unpublish event');
+    } finally {
+      setLifecycleLoading(false);
+    }
+  }
+
+  async function handleToggleRegistrations() {
+    try {
+      setLifecycleLoading(true);
+      const res = event.registrationsClosed
+        ? await reopenEventRegistrations(eventId)
+        : await closeEventRegistrations(eventId);
+      handleEventUpdated(res.event);
+      toast.success(
+        res.event.registrationsClosed
+          ? 'Registrations closed'
+          : 'Registrations reopened'
+      );
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message || 'Failed to update registration status'
+      );
+    } finally {
+      setLifecycleLoading(false);
+    }
+  }
+
+  async function handleCopyPublicUrl() {
+    if (!event?.slug) return;
+    const publicUrl = `${window.location.origin}/event/${event.slug}`;
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      toast.success('Public link copied');
+    } catch {
+      toast.error('Unable to copy link');
     }
   }
 
@@ -281,9 +333,45 @@ export function ManageEventPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={handleOpenPreview}>
-              Preview Snapshot
-            </Button>
+            <Link to={`/events/${eventId}/preview`}>
+              <Button variant="secondary" size="sm">
+                Preview Page
+              </Button>
+            </Link>
+
+            {event.status === 'draft' && (
+              <Button
+                size="sm"
+                loading={lifecycleLoading}
+                onClick={handlePublish}
+              >
+                Publish Event
+              </Button>
+            )}
+
+            {event.status === 'published' && (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={lifecycleLoading}
+                  onClick={handleToggleRegistrations}
+                >
+                  {event.registrationsClosed
+                    ? 'Reopen Registrations'
+                    : 'Close Registrations'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={lifecycleLoading}
+                  onClick={handleUnpublish}
+                >
+                  Unpublish
+                </Button>
+              </>
+            )}
+
             {event.status !== 'cancelled' && (
               <Button
                 variant="secondary"
@@ -298,10 +386,44 @@ export function ManageEventPage() {
               size="sm"
               onClick={() => setConfirmModal('delete')}
             >
-              Delete Event
+              Delete
             </Button>
           </div>
         </div>
+
+        {/* Publish completeness error list + public URL bar */}
+        {publishErrors.length > 0 && (
+          <div
+            role="alert"
+            className="mx-6 mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+          >
+            <p className="font-semibold">Complete these before publishing:</p>
+            <ul className="mt-1 list-disc pl-5 text-xs">
+              {publishErrors.map((msg, idx) => (
+                <li key={idx}>{msg}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {event.slug && (
+          <div className="mx-6 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-slate-700">
+                Public Event URL:
+              </span>
+              <code className="rounded bg-white px-2 py-0.5 font-mono text-indigo-700">
+                /event/{event.slug}
+              </code>
+              {event.registrationsClosed && (
+                <Badge variant="warning">Registrations Closed</Badge>
+              )}
+            </div>
+            <Button variant="secondary" size="sm" onClick={handleCopyPublicUrl}>
+              Copy Link
+            </Button>
+          </div>
+        )}
 
         {/* Navigation Tabs */}
         <div className="border-t border-slate-200 px-4 sm:px-6">
@@ -673,36 +795,6 @@ export function ManageEventPage() {
           You have unsaved changes on this builder tab. If you switch now, your
           unsaved edits will be lost.
         </p>
-      </Modal>
-
-      {/* Owner Preview API Snapshot Modal (Full ClassicTemplate renderer added in Phase 4) */}
-      <Modal
-        open={previewOpen}
-        onClose={() => setPreviewOpen(false)}
-        title="Owner Event Preview Payload"
-        size="lg"
-      >
-        {previewLoading ? (
-          <div className="flex justify-center py-8">
-            <Spinner size="md" label="Loading preview..." />
-          </div>
-        ) : (
-          previewEvent && (
-            <div className="space-y-3 text-xs">
-              <p className="text-slate-600">
-                Fetched from{' '}
-                <code className="rounded bg-slate-100 px-1 py-0.5">
-                  GET /api/events/{eventId}/preview
-                </code>{' '}
-                (sanitized via <code className="font-mono">toPublicEvent()</code>;
-                the visual ClassicTemplate renderer arrives in Phase 4).
-              </p>
-              <pre className="max-h-96 overflow-auto rounded-lg bg-slate-900 p-4 text-slate-100">
-                {JSON.stringify(previewEvent, null, 2)}
-              </pre>
-            </div>
-          )
-        )}
       </Modal>
     </main>
   );

@@ -6,6 +6,13 @@ import {
 } from '../services/builderService.js';
 import { toPublicEvent } from '../services/eventPresenter.js';
 import {
+  closeEventRegistrations,
+  publishOwnedEvent,
+  reopenEventRegistrations,
+  unpublishOwnedEvent,
+} from '../services/publishService.js';
+import { computeRegistrationState } from '../services/registrationState.js';
+import {
   cancelOwnedEvent,
   createDraftEvent,
   listOrganizationEvents,
@@ -68,3 +75,35 @@ export const getEventPreview = (req, res) => {
     .status(200)
     .json({ event: toPublicEvent(req.event, { includeOnlineLink: true }) });
 };
+
+export const publishEvent = asyncHandler(async (req, res) => {
+  const event = await publishOwnedEvent(req.event);
+  res.status(200).json({
+    event,
+    registrationState: computeRegistrationState(event),
+  });
+});
+
+export const unpublishEvent = asyncHandler(async (req, res) => {
+  const event = await unpublishOwnedEvent(req.event);
+  res.status(200).json({
+    event,
+    registrationState: computeRegistrationState(event),
+  });
+});
+
+export const closeRegistrations = asyncHandler(async (req, res) => {
+  const event = await closeEventRegistrations(req.event);
+  res.status(200).json({
+    event,
+    registrationState: computeRegistrationState(event),
+  });
+});
+
+export const reopenRegistrations = asyncHandler(async (req, res) => {
+  const event = await reopenEventRegistrations(req.event);
+  res.status(200).json({
+    event,
+    registrationState: computeRegistrationState(event),
+  });
+});

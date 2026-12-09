@@ -14,6 +14,7 @@ import authRoutes from './routes/authRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import eventRoutes from './routes/eventRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
+import publicRoutes from './routes/publicRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 
 const app = express();
@@ -64,6 +65,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/public', publicRoutes);
 
 // 404 fallback and centralized error handling ({ message, errors? })
 app.use(notFoundHandler);

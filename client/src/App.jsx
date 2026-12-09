@@ -1,4 +1,4 @@
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { useAuth } from './hooks/useAuth.js';
 import { ProtectedRoute } from './routes/ProtectedRoute.jsx';
@@ -12,6 +12,18 @@ import { DashboardPage } from './pages/dashboard/DashboardPage.jsx';
 import { EventsListPage } from './pages/dashboard/EventsListPage.jsx';
 import { CreateEventPage } from './pages/event/CreateEventPage.jsx';
 import { ManageEventPage } from './pages/event/ManageEventPage.jsx';
+import { PreviewEventPage } from './pages/event/PreviewEventPage.jsx';
+import { ConfirmationPage } from './pages/public/ConfirmationPage.jsx';
+import { PublicEventPage } from './pages/public/PublicEventPage.jsx';
+
+function OrganizerLayout() {
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <Navbar />
+      <Outlet />
+    </div>
+  );
+}
 
 function HomeRedirect() {
   const { organization, loading } = useAuth();
@@ -46,9 +58,24 @@ function NotFoundPage() {
 function App() {
   return (
     <AuthProvider>
-      <div className="min-h-screen bg-slate-50 text-slate-900">
-        <Navbar />
-        <Routes>
+      <Routes>
+        {/* Public event landing & registration confirmation (full-bleed, no organizer Navbar) */}
+        <Route path="/event/:slug" element={<PublicEventPage />} />
+        <Route
+          path="/registrations/:registrationId"
+          element={<ConfirmationPage />}
+        />
+
+        {/* Full-bleed themed owner preview (without organizer Navbar) */}
+        <Route element={<ProtectedRoute />}>
+          <Route
+            path="/events/:eventId/preview"
+            element={<PreviewEventPage />}
+          />
+        </Route>
+
+        {/* Organizer & auth shell with Navbar */}
+        <Route element={<OrganizerLayout />}>
           <Route path="/" element={<HomeRedirect />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
@@ -57,12 +84,15 @@ function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/events" element={<EventsListPage />} />
             <Route path="/events/new" element={<CreateEventPage />} />
-            <Route path="/events/:eventId/manage" element={<ManageEventPage />} />
+            <Route
+              path="/events/:eventId/manage"
+              element={<ManageEventPage />}
+            />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </div>
+        </Route>
+      </Routes>
     </AuthProvider>
   );
 }

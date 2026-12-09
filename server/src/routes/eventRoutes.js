@@ -1,15 +1,19 @@
 import { Router } from 'express';
 import {
   cancelEvent,
+  closeRegistrations,
   createEvent,
   deleteEvent,
   getEvent,
   getEventPreview,
   listEvents,
   patchEvent,
+  publishEvent,
   putFormFields,
   putLandingPage,
   putTickets,
+  reopenRegistrations,
+  unpublishEvent,
   uploadEventMedia,
 } from '../controllers/eventController.js';
 import { loadOwnedEvent } from '../middleware/loadOwnedEvent.js';
@@ -79,6 +83,18 @@ router.put(
   putLandingPage
 );
 router.get('/:eventId/preview', loadOwnedEvent, getEventPreview);
+router.post('/:eventId/publish', loadOwnedEvent, publishEvent);
+router.post('/:eventId/unpublish', loadOwnedEvent, unpublishEvent);
+router.post(
+  '/:eventId/close-registrations',
+  loadOwnedEvent,
+  closeRegistrations
+);
+router.post(
+  '/:eventId/reopen-registrations',
+  loadOwnedEvent,
+  reopenRegistrations
+);
 router.post('/:eventId/cancel', loadOwnedEvent, cancelEvent);
 router.delete('/:eventId', loadOwnedEvent, deleteEvent);
 

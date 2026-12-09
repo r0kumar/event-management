@@ -1,3 +1,5 @@
+import { computeRegistrationState } from './registrationState.js';
+
 /**
  * Transform an Event Mongoose document into a sanitized public/preview payload.
  * Strips internal flags (organizationId, deletedAt, takenDownByAdmin) and never
@@ -70,6 +72,7 @@ export function toPublicEvent(event, { includeOnlineLink = false } = {}) {
     logoUrl: event.logoUrl || '',
     status: event.status,
     registrationsClosed: Boolean(event.registrationsClosed),
+    registrationState: computeRegistrationState(event),
     registrationStart: event.registrationStart || null,
     registrationEnd: event.registrationEnd || null,
     maxRegistrations: event.maxRegistrations ?? 0,

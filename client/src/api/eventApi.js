@@ -59,3 +59,27 @@ export async function fetchEventPreview(eventId) {
   const { data } = await apiClient.get(`/events/${eventId}/preview`);
   return data.event;
 }
+
+export async function publishEvent(eventId) {
+  const { data } = await apiClient.post(`/events/${eventId}/publish`);
+  return data;
+}
+
+export async function unpublishEvent(eventId) {
+  const { data } = await apiClient.post(`/events/${eventId}/unpublish`);
+  return data;
+}
+
+export async function closeEventRegistrations(eventId) {
+  const { data } = await apiClient.post(
+    `/events/${eventId}/close-registrations`
+  );
+  return data;
+}
+
+export async function reopenEventRegistrations(eventId) {
+  const { data } = await apiClient.post(
+    `/events/${eventId}/reopen-registrations`
+  );
+  return data;
+}
