@@ -59,7 +59,7 @@ export const upload = multer({
   storage,
   limits: {
     fileSize: env.uploadMaxMb * 1024 * 1024,
-    files: 1,
+    files: 2,
   },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();

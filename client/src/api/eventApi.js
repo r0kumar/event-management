@@ -1,0 +1,36 @@
+import { apiClient } from './client.js';
+
+export async function createEvent(formData) {
+  const { data } = await apiClient.post('/events', formData);
+  return data.event;
+}
+
+export async function fetchEvents(params = {}) {
+  const { data } = await apiClient.get('/events', { params });
+  return data;
+}
+
+export async function fetchEvent(eventId) {
+  const { data } = await apiClient.get(`/events/${eventId}`);
+  return data.event;
+}
+
+export async function patchEvent(eventId, payload) {
+  const { data } = await apiClient.patch(`/events/${eventId}`, payload);
+  return data.event;
+}
+
+export async function uploadEventMedia(eventId, formData) {
+  const { data } = await apiClient.post(`/events/${eventId}/media`, formData);
+  return data.event;
+}
+
+export async function cancelEvent(eventId) {
+  const { data } = await apiClient.post(`/events/${eventId}/cancel`);
+  return data.event;
+}
+
+export async function deleteEvent(eventId) {
+  const { data } = await apiClient.delete(`/events/${eventId}`);
+  return data;
+}

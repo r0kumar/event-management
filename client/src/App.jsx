@@ -9,6 +9,9 @@ import { Button } from './components/ui/Button.jsx';
 import { LoginPage } from './pages/auth/LoginPage.jsx';
 import { SignupPage } from './pages/auth/SignupPage.jsx';
 import { DashboardPage } from './pages/dashboard/DashboardPage.jsx';
+import { EventsListPage } from './pages/dashboard/EventsListPage.jsx';
+import { CreateEventPage } from './pages/event/CreateEventPage.jsx';
+import { ManageEventPage } from './pages/event/ManageEventPage.jsx';
 
 function HomeRedirect() {
   const { organization, loading } = useAuth();
@@ -22,24 +25,6 @@ function HomeRedirect() {
   }
 
   return <Navigate to={organization ? '/dashboard' : '/login'} replace />;
-}
-
-function EventsPlaceholderPage() {
-  return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <EmptyState
-        title="My Events"
-        description="Event creation and event management list will be implemented in Phase 2."
-        action={
-          <Link to="/dashboard">
-            <Button variant="secondary" size="sm">
-              Back to Dashboard
-            </Button>
-          </Link>
-        }
-      />
-    </main>
-  );
 }
 
 function NotFoundPage() {
@@ -70,7 +55,9 @@ function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/events" element={<EventsPlaceholderPage />} />
+            <Route path="/events" element={<EventsListPage />} />
+            <Route path="/events/new" element={<CreateEventPage />} />
+            <Route path="/events/:eventId/manage" element={<ManageEventPage />} />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />

@@ -11,6 +11,8 @@ import {
   notFoundHandler,
 } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import eventRoutes from './routes/eventRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
 
 const app = express();
@@ -58,6 +60,8 @@ app.use('/uploads', express.static(env.uploadsDir));
 // API routes
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/events', eventRoutes);
 
 // 404 fallback and centralized error handling ({ message, errors? })
 app.use(notFoundHandler);
