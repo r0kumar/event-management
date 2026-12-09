@@ -34,3 +34,28 @@ export async function deleteEvent(eventId) {
   const { data } = await apiClient.delete(`/events/${eventId}`);
   return data;
 }
+
+export async function updateEventTickets(eventId, payload) {
+  const { data } = await apiClient.put(`/events/${eventId}/tickets`, payload);
+  return data.event;
+}
+
+export async function updateEventFormFields(eventId, formFields) {
+  const { data } = await apiClient.put(`/events/${eventId}/form-fields`, {
+    formFields,
+  });
+  return data.event;
+}
+
+export async function updateEventLandingPage(eventId, landingPage) {
+  const { data } = await apiClient.put(
+    `/events/${eventId}/landing-page`,
+    landingPage
+  );
+  return data.event;
+}
+
+export async function fetchEventPreview(eventId) {
+  const { data } = await apiClient.get(`/events/${eventId}/preview`);
+  return data.event;
+}

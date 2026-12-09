@@ -4,8 +4,12 @@ import {
   createEvent,
   deleteEvent,
   getEvent,
+  getEventPreview,
   listEvents,
   patchEvent,
+  putFormFields,
+  putLandingPage,
+  putTickets,
   uploadEventMedia,
 } from '../controllers/eventController.js';
 import { loadOwnedEvent } from '../middleware/loadOwnedEvent.js';
@@ -13,6 +17,11 @@ import { parseMultipartJson } from '../middleware/parseMultipartJson.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { upload } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
+import {
+  updateFormFieldsSchema,
+  updateLandingPageSchema,
+  updateTicketsSchema,
+} from '../validators/builderValidator.js';
 import {
   createEventSchema,
   listEventsQuerySchema,
@@ -51,6 +60,25 @@ router.patch(
 );
 
 router.post('/:eventId/media', loadOwnedEvent, eventMediaUpload, uploadEventMedia);
+router.put(
+  '/:eventId/tickets',
+  loadOwnedEvent,
+  validate(updateTicketsSchema),
+  putTickets
+);
+router.put(
+  '/:eventId/form-fields',
+  loadOwnedEvent,
+  validate(updateFormFieldsSchema),
+  putFormFields
+);
+router.put(
+  '/:eventId/landing-page',
+  loadOwnedEvent,
+  validate(updateLandingPageSchema),
+  putLandingPage
+);
+router.get('/:eventId/preview', loadOwnedEvent, getEventPreview);
 router.post('/:eventId/cancel', loadOwnedEvent, cancelEvent);
 router.delete('/:eventId', loadOwnedEvent, deleteEvent);
 

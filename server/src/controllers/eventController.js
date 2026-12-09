@@ -1,5 +1,11 @@
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import {
+  updateEventFormFields,
+  updateEventLandingPage,
+  updateEventTickets,
+} from '../services/builderService.js';
+import { toPublicEvent } from '../services/eventPresenter.js';
+import {
   cancelOwnedEvent,
   createDraftEvent,
   listOrganizationEvents,
@@ -41,3 +47,24 @@ export const deleteEvent = asyncHandler(async (req, res) => {
   await softDeleteOwnedEvent(req.event);
   res.status(200).json({ message: 'Event deleted successfully' });
 });
+
+export const putTickets = asyncHandler(async (req, res) => {
+  const event = await updateEventTickets(req.event, req.body);
+  res.status(200).json({ event });
+});
+
+export const putFormFields = asyncHandler(async (req, res) => {
+  const event = await updateEventFormFields(req.event, req.body);
+  res.status(200).json({ event });
+});
+
+export const putLandingPage = asyncHandler(async (req, res) => {
+  const event = await updateEventLandingPage(req.event, req.body);
+  res.status(200).json({ event });
+});
+
+export const getEventPreview = (req, res) => {
+  res
+    .status(200)
+    .json({ event: toPublicEvent(req.event, { includeOnlineLink: true }) });
+};

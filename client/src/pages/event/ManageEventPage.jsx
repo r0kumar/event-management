@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   cancelEvent,
   deleteEvent,
   fetchEvent,
+  fetchEventPreview,
   patchEvent,
 } from '../../api/eventApi.js';
 import {
@@ -13,6 +14,9 @@ import {
   toDatetimeLocalValue,
 } from '../../utils/formatDate.js';
 import { validateImageFile } from '../../utils/fileValidation.js';
+import { FormFieldEditor } from '../../components/builder/FormFieldEditor.jsx';
+import { LandingPageBuilder } from '../../components/builder/LandingPageBuilder.jsx';
+import { TicketEditor } from '../../components/builder/TicketEditor.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
@@ -20,18 +24,32 @@ import { Input } from '../../components/ui/Input.jsx';
 import { Modal } from '../../components/ui/Modal.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
 
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'page', label: 'Page' },
+  { key: 'form', label: 'Form' },
+  { key: 'tickets', label: 'Tickets' },
+  { key: 'participants', label: 'Participants' },
+];
+
 /**
- * Phase 2 Manage Event shell allowing event metadata/media inspection and editing,
- * cancel, and soft-delete. Full builder tabs (Page, Form, Tickets, Participants)
- * will be layered onto this route in Phases 3-6.
+ * Tabbed Manage Event workspace:
+ * Overview | Page (LandingPageBuilder) | Form (FormFieldEditor) | Tickets (TicketEditor) | Participants (Phase 6).
  */
 export function ManageEventPage() {
   const { eventId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const rawTab = searchParams.get('tab') || 'overview';
+  const activeTab = TABS.some((t) => t.key === rawTab) ? rawTab : 'overview';
 
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [pendingTab, setPendingTab] = useState(null);
 
   const [saving, setSaving] = useState(false);
   const [formState, setFormState] = useState({
@@ -51,6 +69,10 @@ export function ManageEventPage() {
 
   const [confirmModal, setConfirmModal] = useState(null);
   const [acting, setActing] = useState(false);
+
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewEvent, setPreviewEvent] = useState(null);
 
   const syncForm = useCallback((evt) => {
     setFormState({
@@ -85,6 +107,42 @@ export function ManageEventPage() {
     loadEvent();
   }, [loadEvent]);
 
+  function handleEventUpdated(updatedEvent) {
+    setEvent(updatedEvent);
+    syncForm(updatedEvent);
+    setHasUnsavedChanges(false);
+  }
+
+  function handleTabSelect(nextKey) {
+    if (nextKey === activeTab) return;
+    if (hasUnsavedChanges) {
+      setPendingTab(nextKey);
+      return;
+    }
+    setSearchParams({ tab: nextKey });
+  }
+
+  function confirmTabSwitch() {
+    if (!pendingTab) return;
+    setHasUnsavedChanges(false);
+    setSearchParams({ tab: pendingTab });
+    setPendingTab(null);
+  }
+
+  async function handleOpenPreview() {
+    try {
+      setPreviewOpen(true);
+      setPreviewLoading(true);
+      const data = await fetchEventPreview(eventId);
+      setPreviewEvent(data);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load preview');
+      setPreviewOpen(false);
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
   async function handleSaveDetails(e) {
     e.preventDefault();
     if (!formState.name.trim()) {
@@ -118,8 +176,7 @@ export function ManageEventPage() {
       if (logoFile) fd.append('logo', logoFile);
 
       const updated = await patchEvent(eventId, fd);
-      setEvent(updated);
-      syncForm(updated);
+      handleEventUpdated(updated);
       setBannerFile(null);
       setLogoFile(null);
       toast.success('Event details updated');
@@ -135,7 +192,7 @@ export function ManageEventPage() {
       setActing(true);
       if (confirmModal === 'cancel') {
         const updated = await cancelEvent(eventId);
-        setEvent(updated);
+        handleEventUpdated(updated);
         toast.success('Event cancelled');
       } else if (confirmModal === 'delete') {
         await deleteEvent(eventId);
@@ -174,8 +231,12 @@ export function ManageEventPage() {
     );
   }
 
+  const enabledSectionCount = (event.landingPage?.sections || []).filter(
+    (s) => s.enabled
+  ).length;
+
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-4">
         <Link
           to="/events"
@@ -191,7 +252,7 @@ export function ManageEventPage() {
           <img
             src={event.bannerUrl}
             alt={event.name}
-            className="h-48 w-full object-cover"
+            className="h-44 w-full object-cover"
           />
         )}
         <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
@@ -203,9 +264,9 @@ export function ManageEventPage() {
                 className="h-14 w-14 rounded-xl border border-slate-200 object-cover"
               />
             )}
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
+                <h1 className="truncate text-xl font-bold text-slate-900 sm:text-2xl">
                   {event.name}
                 </h1>
                 <Badge variant={getEventStatusVariant(event.status)}>
@@ -220,6 +281,9 @@ export function ManageEventPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={handleOpenPreview}>
+              Preview Snapshot
+            </Button>
             {event.status !== 'cancelled' && (
               <Button
                 variant="secondary"
@@ -238,191 +302,319 @@ export function ManageEventPage() {
             </Button>
           </div>
         </div>
+
+        {/* Navigation Tabs */}
+        <div className="border-t border-slate-200 px-4 sm:px-6">
+          <nav
+            className="-mb-px flex gap-1 overflow-x-auto"
+            aria-label="Manage event tabs"
+          >
+            {TABS.map((tab) => {
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => handleTabSelect(tab.key)}
+                  className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+                    isActive
+                      ? 'border-indigo-600 text-indigo-600'
+                      : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       </section>
 
-      {/* Edit Metadata Form */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">
-          Event Details & Media
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Update basic information or replace banner/logo images. Ticket,
-          form, and landing page builders will appear as tabs here in Phase 3.
-        </p>
-
-        <form onSubmit={handleSaveDetails} className="mt-5 space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input
-              label="Event Name"
-              required
-              disabled={event.status === 'cancelled'}
-              value={formState.name}
-              onChange={(e) =>
-                setFormState((s) => ({ ...s, name: e.target.value }))
-              }
-            />
-            <Input
-              label="Category"
-              required
-              disabled={event.status === 'cancelled'}
-              value={formState.category}
-              onChange={(e) =>
-                setFormState((s) => ({ ...s, category: e.target.value }))
-              }
-            />
-          </div>
-
-          <Input
-            label="Description"
-            as="textarea"
-            rows={3}
-            disabled={event.status === 'cancelled'}
-            value={formState.description}
-            onChange={(e) =>
-              setFormState((s) => ({ ...s, description: e.target.value }))
-            }
-          />
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input
-              label="Start Date & Time"
-              type="datetime-local"
-              required
-              disabled={event.status === 'cancelled'}
-              value={formState.startAt}
-              onChange={(e) =>
-                setFormState((s) => ({ ...s, startAt: e.target.value }))
-              }
-            />
-            <Input
-              label="End Date & Time"
-              type="datetime-local"
-              required
-              disabled={event.status === 'cancelled'}
-              value={formState.endAt}
-              onChange={(e) =>
-                setFormState((s) => ({ ...s, endAt: e.target.value }))
-              }
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Mode
-              </label>
-              <select
-                disabled={event.status === 'cancelled'}
-                value={formState.mode}
-                onChange={(e) =>
-                  setFormState((s) => ({ ...s, mode: e.target.value }))
-                }
-                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+      {/* Tab Content */}
+      <div className="mt-6">
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            {/* Quick Summary Cards */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => handleTabSelect('tickets')}
+                className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-colors hover:border-indigo-300"
               >
-                <option value="offline">Offline</option>
-                <option value="online">Online</option>
-              </select>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Tickets & Capacity
+                </p>
+                <p className="mt-1 text-xl font-bold text-slate-900">
+                  {event.ticketCategories?.length || 0} categories
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {event.totalRemaining ?? 0} / {event.maxRegistrations ?? 0}{' '}
+                  seats remaining
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleTabSelect('form')}
+                className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-colors hover:border-indigo-300"
+              >
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Registration Form
+                </p>
+                <p className="mt-1 text-xl font-bold text-slate-900">
+                  {event.formFields?.length || 0} fields
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Click to customize fields & presets
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleTabSelect('page')}
+                className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-colors hover:border-indigo-300"
+              >
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Landing Page
+                </p>
+                <p className="mt-1 text-xl font-bold text-slate-900">
+                  {enabledSectionCount} active sections
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Theme: {event.landingPage?.theme?.fontFamily || 'Inter'}
+                </p>
+              </button>
             </div>
 
-            {formState.mode === 'online' ? (
-              <Input
-                label="Online Link"
-                type="url"
-                disabled={event.status === 'cancelled'}
-                value={formState.onlineLink}
-                onChange={(e) =>
-                  setFormState((s) => ({ ...s, onlineLink: e.target.value }))
-                }
-              />
-            ) : (
-              <Input
-                label="Venue Name"
-                disabled={event.status === 'cancelled'}
-                value={formState.venueName}
-                onChange={(e) =>
-                  setFormState((s) => ({ ...s, venueName: e.target.value }))
-                }
-              />
-            )}
-          </div>
+            {/* Edit Metadata Form */}
+            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-slate-900">
+                Event Details & Media
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Update core event metadata or replace banner and logo images.
+              </p>
 
-          {formState.mode === 'offline' && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input
-                label="Venue Address"
-                disabled={event.status === 'cancelled'}
-                value={formState.venueAddress}
-                onChange={(e) =>
-                  setFormState((s) => ({ ...s, venueAddress: e.target.value }))
-                }
-              />
-              <Input
-                label="Map Link"
-                type="url"
-                disabled={event.status === 'cancelled'}
-                value={formState.venueMapLink}
-                onChange={(e) =>
-                  setFormState((s) => ({ ...s, venueMapLink: e.target.value }))
-                }
-              />
-            </div>
-          )}
+              <form onSubmit={handleSaveDetails} className="mt-5 space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Event Name"
+                    required
+                    disabled={event.status === 'cancelled'}
+                    value={formState.name}
+                    onChange={(e) =>
+                      setFormState((s) => ({ ...s, name: e.target.value }))
+                    }
+                  />
+                  <Input
+                    label="Category"
+                    required
+                    disabled={event.status === 'cancelled'}
+                    value={formState.category}
+                    onChange={(e) =>
+                      setFormState((s) => ({ ...s, category: e.target.value }))
+                    }
+                  />
+                </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Replace Banner (JPEG/PNG/WebP, max 2MB)
-              </label>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={event.status === 'cancelled'}
-                onChange={(e) => {
-                  const file = e.target.files?.[0] || null;
-                  const err = validateImageFile(file);
-                  if (err) {
-                    toast.error(err);
-                    e.target.value = '';
-                    return;
+                <Input
+                  label="Description"
+                  as="textarea"
+                  rows={3}
+                  disabled={event.status === 'cancelled'}
+                  value={formState.description}
+                  onChange={(e) =>
+                    setFormState((s) => ({ ...s, description: e.target.value }))
                   }
-                  setBannerFile(file);
-                }}
-                className="block w-full text-sm text-slate-600"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Replace Logo (JPEG/PNG/WebP, max 2MB)
-              </label>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={event.status === 'cancelled'}
-                onChange={(e) => {
-                  const file = e.target.files?.[0] || null;
-                  const err = validateImageFile(file);
-                  if (err) {
-                    toast.error(err);
-                    e.target.value = '';
-                    return;
-                  }
-                  setLogoFile(file);
-                }}
-                className="block w-full text-sm text-slate-600"
-              />
-            </div>
+                />
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Start Date & Time"
+                    type="datetime-local"
+                    required
+                    disabled={event.status === 'cancelled'}
+                    value={formState.startAt}
+                    onChange={(e) =>
+                      setFormState((s) => ({ ...s, startAt: e.target.value }))
+                    }
+                  />
+                  <Input
+                    label="End Date & Time"
+                    type="datetime-local"
+                    required
+                    disabled={event.status === 'cancelled'}
+                    value={formState.endAt}
+                    onChange={(e) =>
+                      setFormState((s) => ({ ...s, endAt: e.target.value }))
+                    }
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Mode
+                    </label>
+                    <select
+                      disabled={event.status === 'cancelled'}
+                      value={formState.mode}
+                      onChange={(e) =>
+                        setFormState((s) => ({ ...s, mode: e.target.value }))
+                      }
+                      className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                    >
+                      <option value="offline">Offline</option>
+                      <option value="online">Online</option>
+                    </select>
+                  </div>
+
+                  {formState.mode === 'online' ? (
+                    <Input
+                      label="Online Link"
+                      type="url"
+                      disabled={event.status === 'cancelled'}
+                      value={formState.onlineLink}
+                      onChange={(e) =>
+                        setFormState((s) => ({
+                          ...s,
+                          onlineLink: e.target.value,
+                        }))
+                      }
+                    />
+                  ) : (
+                    <Input
+                      label="Venue Name"
+                      disabled={event.status === 'cancelled'}
+                      value={formState.venueName}
+                      onChange={(e) =>
+                        setFormState((s) => ({
+                          ...s,
+                          venueName: e.target.value,
+                        }))
+                      }
+                    />
+                  )}
+                </div>
+
+                {formState.mode === 'offline' && (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Input
+                      label="Venue Address"
+                      disabled={event.status === 'cancelled'}
+                      value={formState.venueAddress}
+                      onChange={(e) =>
+                        setFormState((s) => ({
+                          ...s,
+                          venueAddress: e.target.value,
+                        }))
+                      }
+                    />
+                    <Input
+                      label="Map Link"
+                      type="url"
+                      disabled={event.status === 'cancelled'}
+                      value={formState.venueMapLink}
+                      onChange={(e) =>
+                        setFormState((s) => ({
+                          ...s,
+                          venueMapLink: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Replace Banner (JPEG/PNG/WebP, max 2MB)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={event.status === 'cancelled'}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        const err = validateImageFile(file);
+                        if (err) {
+                          toast.error(err);
+                          e.target.value = '';
+                          return;
+                        }
+                        setBannerFile(file);
+                      }}
+                      className="block w-full text-sm text-slate-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Replace Logo (JPEG/PNG/WebP, max 2MB)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={event.status === 'cancelled'}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        const err = validateImageFile(file);
+                        if (err) {
+                          toast.error(err);
+                          e.target.value = '';
+                          return;
+                        }
+                        setLogoFile(file);
+                      }}
+                      className="block w-full text-sm text-slate-600"
+                    />
+                  </div>
+                </div>
+
+                {event.status !== 'cancelled' && (
+                  <div className="pt-2">
+                    <Button type="submit" loading={saving}>
+                      Save Changes
+                    </Button>
+                  </div>
+                )}
+              </form>
+            </section>
           </div>
+        )}
 
-          {event.status !== 'cancelled' && (
-            <div className="pt-2">
-              <Button type="submit" loading={saving}>
-                Save Changes
-              </Button>
-            </div>
-          )}
-        </form>
-      </section>
+        {activeTab === 'page' && (
+          <LandingPageBuilder
+            event={event}
+            onUpdated={handleEventUpdated}
+            onDirtyChange={setHasUnsavedChanges}
+          />
+        )}
 
+        {activeTab === 'form' && (
+          <FormFieldEditor
+            event={event}
+            onUpdated={handleEventUpdated}
+            onDirtyChange={setHasUnsavedChanges}
+          />
+        )}
+
+        {activeTab === 'tickets' && (
+          <TicketEditor
+            event={event}
+            onUpdated={handleEventUpdated}
+            onDirtyChange={setHasUnsavedChanges}
+          />
+        )}
+
+        {activeTab === 'participants' && (
+          <EmptyState
+            title="Participants Management"
+            description="Search, ticket/date filtering, participant detail drawer, and formula-safe CSV export will be implemented in Phase 6."
+          />
+        )}
+      </div>
+
+      {/* Cancel / Delete Confirmation Modal */}
       <Modal
         open={Boolean(confirmModal)}
         onClose={() => !acting && setConfirmModal(null)}
@@ -454,6 +646,63 @@ export function ManageEventPage() {
             ? `Cancelling "${event.name}" will prevent future edits and close registrations.`
             : `Deleting "${event.name}" will remove it from your event list and dashboard.`}
         </p>
+      </Modal>
+
+      {/* Unsaved Changes Modal when switching tabs */}
+      <Modal
+        open={Boolean(pendingTab)}
+        onClose={() => setPendingTab(null)}
+        title="Unsaved Changes"
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPendingTab(null)}
+            >
+              Stay on Tab
+            </Button>
+            <Button variant="danger" size="sm" onClick={confirmTabSwitch}>
+              Discard & Switch
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          You have unsaved changes on this builder tab. If you switch now, your
+          unsaved edits will be lost.
+        </p>
+      </Modal>
+
+      {/* Owner Preview API Snapshot Modal (Full ClassicTemplate renderer added in Phase 4) */}
+      <Modal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title="Owner Event Preview Payload"
+        size="lg"
+      >
+        {previewLoading ? (
+          <div className="flex justify-center py-8">
+            <Spinner size="md" label="Loading preview..." />
+          </div>
+        ) : (
+          previewEvent && (
+            <div className="space-y-3 text-xs">
+              <p className="text-slate-600">
+                Fetched from{' '}
+                <code className="rounded bg-slate-100 px-1 py-0.5">
+                  GET /api/events/{eventId}/preview
+                </code>{' '}
+                (sanitized via <code className="font-mono">toPublicEvent()</code>;
+                the visual ClassicTemplate renderer arrives in Phase 4).
+              </p>
+              <pre className="max-h-96 overflow-auto rounded-lg bg-slate-900 p-4 text-slate-100">
+                {JSON.stringify(previewEvent, null, 2)}
+              </pre>
+            </div>
+          )
+        )}
       </Modal>
     </main>
   );
