@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment variables (keep example templates tracked)
+.env*
+!.env.example
+
+# Local uploads (ephemeral on free hosting; never commit user files)
+server/uploads/
+
+# Production client build output
+client/dist/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
