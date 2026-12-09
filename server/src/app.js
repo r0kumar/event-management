@@ -6,6 +6,11 @@ import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import mongoSanitize from 'express-mongo-sanitize';
 import { env } from './config/env.js';
+import {
+  errorHandler,
+  notFoundHandler,
+} from './middleware/errorHandler.js';
+import authRoutes from './routes/authRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
 
 const app = express();
@@ -52,30 +57,10 @@ app.use('/uploads', express.static(env.uploadsDir));
 
 // API routes
 app.use('/api/health', healthRoutes);
+app.use('/api/auth', authRoutes);
 
-// 404 fallback for unmatched API or server routes
-app.use((req, res) => {
-  res.status(404).json({ message: 'Route not found' });
-});
-
-// Consistent JSON error handler ({ message, errors? })
-app.use((err, req, res, _next) => {
-  const statusCode = err.statusCode || err.status || 500;
-  const message =
-    statusCode >= 500 && env.isProduction
-      ? 'Internal server error'
-      : err.message || 'Internal server error';
-
-  if (statusCode >= 500) {
-    console.error('[error]', err);
-  }
-
-  const payload = { message };
-  if (err.errors) {
-    payload.errors = err.errors;
-  }
-
-  res.status(statusCode).json(payload);
-});
+// 404 fallback and centralized error handling ({ message, errors? })
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;

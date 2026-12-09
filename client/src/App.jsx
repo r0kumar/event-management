@@ -1,94 +1,82 @@
-import { useEffect, useState } from 'react';
-import { apiClient } from './api/client.js';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext.jsx';
+import { useAuth } from './hooks/useAuth.js';
+import { ProtectedRoute } from './routes/ProtectedRoute.jsx';
+import { Navbar } from './components/ui/Navbar.jsx';
+import { Spinner } from './components/ui/Spinner.jsx';
+import { EmptyState } from './components/ui/EmptyState.jsx';
+import { Button } from './components/ui/Button.jsx';
+import { LoginPage } from './pages/auth/LoginPage.jsx';
+import { SignupPage } from './pages/auth/SignupPage.jsx';
+import { DashboardPage } from './pages/dashboard/DashboardPage.jsx';
 
-/**
- * Minimal Phase 0 shell verifying client render, Tailwind styling,
- * and connectivity to GET /api/health.
- */
-function App() {
-  const [health, setHealth] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+function HomeRedirect() {
+  const { organization, loading } = useAuth();
 
-  useEffect(() => {
-    let active = true;
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
 
-    async function checkHealth() {
-      try {
-        setLoading(true);
-        setError('');
-        const { data } = await apiClient.get('/health');
-        if (active) {
-          setHealth(data);
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err.response?.data?.message ||
-              err.message ||
-              'Unable to reach API server'
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
+  return <Navigate to={organization ? '/dashboard' : '/login'} replace />;
+}
 
-    checkHealth();
-    return () => {
-      active = false;
-    };
-  }, []);
-
+function EventsPlaceholderPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <section className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-          Phase 0 Scaffold
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">
-          Event Management Platform
-        </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          Monorepo client and server are initialized. Checking{' '}
-          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
-            GET /api/health
-          </code>
-          :
-        </p>
-
-        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-          {loading && (
-            <p className="text-slate-500">Checking backend health...</p>
-          )}
-          {!loading && error && (
-            <p className="font-medium text-rose-600">Error: {error}</p>
-          )}
-          {!loading && health && (
-            <dl className="space-y-1">
-              <div className="flex justify-between">
-                <dt className="text-slate-500">API Status</dt>
-                <dd className="font-semibold text-emerald-700">
-                  {health.status}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-500">Database</dt>
-                <dd className="font-medium text-slate-800">{health.db}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-500">Uptime</dt>
-                <dd className="font-medium text-slate-800">
-                  {health.uptimeSeconds}s
-                </dd>
-              </div>
-            </dl>
-          )}
-        </div>
-      </section>
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+      <EmptyState
+        title="My Events"
+        description="Event creation and event management list will be implemented in Phase 2."
+        action={
+          <Link to="/dashboard">
+            <Button variant="secondary" size="sm">
+              Back to Dashboard
+            </Button>
+          </Link>
+        }
+      />
     </main>
+  );
+}
+
+function NotFoundPage() {
+  return (
+    <main className="mx-auto max-w-lg px-4 py-16">
+      <EmptyState
+        title="Page not found"
+        description="The page you requested does not exist."
+        action={
+          <Link to="/">
+            <Button size="sm">Go Home</Button>
+          </Link>
+        }
+      />
+    </main>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <div className="min-h-screen bg-slate-50 text-slate-900">
+        <Navbar />
+        <Routes>
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+
+          <Route element={<ProtectedRoute />}>
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/events" element={<EventsPlaceholderPage />} />
+          </Route>
+
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </div>
+    </AuthProvider>
   );
 }
 
