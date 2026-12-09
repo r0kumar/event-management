@@ -7,6 +7,10 @@ import { Registration } from '../models/Registration.js';
  */
 export async function getOrganizationDashboard(organizationId) {
   const now = new Date();
+  const nonDeletedEventIds = await Event.find({
+    organizationId,
+    deletedAt: null,
+  }).distinct('_id');
 
   const [
     totalEvents,
@@ -16,7 +20,7 @@ export async function getOrganizationDashboard(organizationId) {
     pastEvents,
     recentRegistrationDocs,
   ] = await Promise.all([
-    Event.countDocuments({ organizationId, deletedAt: null }),
+    Promise.resolve(nonDeletedEventIds.length),
     Event.countDocuments({
       organizationId,
       deletedAt: null,
@@ -24,7 +28,11 @@ export async function getOrganizationDashboard(organizationId) {
       takenDownByAdmin: { $ne: true },
       endAt: { $gt: now },
     }),
-    Registration.countDocuments({ organizationId, status: 'confirmed' }),
+    Registration.countDocuments({
+      organizationId,
+      eventId: { $in: nonDeletedEventIds },
+      status: 'confirmed',
+    }),
     Event.find({
       organizationId,
       deletedAt: null,
@@ -46,7 +54,10 @@ export async function getOrganizationDashboard(organizationId) {
       .select(
         'name slug category startAt endAt mode venue status maxRegistrations totalRemaining bannerUrl'
       ),
-    Registration.find({ organizationId })
+    Registration.find({
+      organizationId,
+      eventId: { $in: nonDeletedEventIds },
+    })
       .sort({ createdAt: -1 })
       .limit(10)
       .populate('eventId', 'name slug')

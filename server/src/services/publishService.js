@@ -2,10 +2,10 @@ import { AppError } from '../utils/AppError.js';
 import { publishEventWithSlug } from './slugService.js';
 
 /**
- * Validate that an event has all required details, registration window,
- * active ticket inventory, and form fields before going live.
+ * Return structured completeness issues for an event without throwing.
+ * Used by both publish validation and the Overview stats endpoint.
  */
-export function validateEventCompleteness(event) {
+export function getEventCompletenessErrors(event) {
   const errors = [];
 
   if (!event.name?.trim()) {
@@ -73,6 +73,15 @@ export function validateEventCompleteness(event) {
     });
   }
 
+  return errors;
+}
+
+/**
+ * Validate that an event has all required details, registration window,
+ * active ticket inventory, and form fields before going live.
+ */
+export function validateEventCompleteness(event) {
+  const errors = getEventCompletenessErrors(event);
   if (errors.length > 0) {
     throw new AppError(errors[0].message, 400, errors);
   }

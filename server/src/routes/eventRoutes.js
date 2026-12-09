@@ -16,6 +16,12 @@ import {
   unpublishEvent,
   uploadEventMedia,
 } from '../controllers/eventController.js';
+import {
+  exportParticipantsCsv,
+  getParticipantDetail,
+  getParticipants,
+  getStats,
+} from '../controllers/participantController.js';
 import { loadOwnedEvent } from '../middleware/loadOwnedEvent.js';
 import { parseMultipartJson } from '../middleware/parseMultipartJson.js';
 import { requireAuth } from '../middleware/requireAuth.js';
@@ -31,6 +37,7 @@ import {
   listEventsQuerySchema,
   updateEventSchema,
 } from '../validators/eventValidator.js';
+import { listParticipantsQuerySchema } from '../validators/participantValidator.js';
 
 const router = Router();
 const eventMediaUpload = upload.fields([
@@ -83,6 +90,25 @@ router.put(
   putLandingPage
 );
 router.get('/:eventId/preview', loadOwnedEvent, getEventPreview);
+router.get('/:eventId/stats', loadOwnedEvent, getStats);
+router.get(
+  '/:eventId/participants',
+  loadOwnedEvent,
+  validate(listParticipantsQuerySchema, 'query'),
+  getParticipants
+);
+// Register /export before /:registrationId so "export" is never treated as an ID
+router.get(
+  '/:eventId/participants/export',
+  loadOwnedEvent,
+  validate(listParticipantsQuerySchema, 'query'),
+  exportParticipantsCsv
+);
+router.get(
+  '/:eventId/participants/:registrationId',
+  loadOwnedEvent,
+  getParticipantDetail
+);
 router.post('/:eventId/publish', loadOwnedEvent, publishEvent);
 router.post('/:eventId/unpublish', loadOwnedEvent, unpublishEvent);
 router.post(

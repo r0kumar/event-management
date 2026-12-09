@@ -83,3 +83,33 @@ export async function reopenEventRegistrations(eventId) {
   );
   return data;
 }
+
+export async function fetchEventStats(eventId) {
+  const { data } = await apiClient.get(`/events/${eventId}/stats`);
+  return data;
+}
+
+export async function fetchEventParticipants(eventId, params = {}) {
+  const { data } = await apiClient.get(`/events/${eventId}/participants`, {
+    params,
+  });
+  return data;
+}
+
+export async function fetchEventParticipantDetail(eventId, registrationId) {
+  const { data } = await apiClient.get(
+    `/events/${eventId}/participants/${encodeURIComponent(registrationId)}`
+  );
+  return data.participant;
+}
+
+export async function downloadParticipantsCsv(eventId, params = {}) {
+  const response = await apiClient.get(
+    `/events/${eventId}/participants/export`,
+    {
+      params,
+      responseType: 'blob',
+    }
+  );
+  return response;
+}
