@@ -187,7 +187,7 @@ export function formatCsvCell(rawValue) {
     ? rawValue.map((item) => String(item ?? '')).join('; ')
     : String(rawValue ?? '');
 
-  if (/^[=+\-@]/.test(text)) {
+  if (/^[\t\r=+\-@]/.test(text)) {
     text = `'${text}`;
   }
 

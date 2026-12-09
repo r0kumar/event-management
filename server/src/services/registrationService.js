@@ -140,6 +140,17 @@ export function buildDynamicAnswersSchema(formFields = []) {
       }
 
       case 'date': {
+        const isStrictValidDate = (v) => {
+          const match = /^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(v);
+          if (!match) return false;
+          const ymd = `${match[1]}-${match[2]}-${match[3]}`;
+          const parsed = new Date(`${ymd}T00:00:00.000Z`);
+          return (
+            !Number.isNaN(parsed.getTime()) &&
+            parsed.toISOString().slice(0, 10) === ymd &&
+            !Number.isNaN(Date.parse(v))
+          );
+        };
         let s = z
           .string({ required_error: `${label} is required` })
           .trim()
@@ -147,14 +158,11 @@ export function buildDynamicAnswersSchema(formFields = []) {
         if (isRequired) {
           s = s
             .min(1, `${label} is required`)
-            .refine(
-              (v) => !Number.isNaN(Date.parse(v)),
-              `${label} must be a valid date`
-            );
+            .refine(isStrictValidDate, `${label} must be a valid date`);
         } else {
           s = s
             .refine(
-              (v) => v === '' || !Number.isNaN(Date.parse(v)),
+              (v) => v === '' || isStrictValidDate(v),
               `${label} must be a valid date`
             )
             .optional()

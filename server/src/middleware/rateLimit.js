@@ -31,3 +31,11 @@ export const publicRegisterLimiter = createRateLimiter({
   skip: () => env.nodeEnv === 'test',
   message: 'Too many registration attempts. Please try again in 15 minutes.',
 });
+
+// Rate limit authenticated asset uploads to protect disk usage
+export const uploadLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  skip: () => env.nodeEnv === 'test',
+  message: 'Too many upload requests. Please try again later.',
+});

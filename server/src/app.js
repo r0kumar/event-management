@@ -19,6 +19,12 @@ import uploadRoutes from './routes/uploadRoutes.js';
 
 const app = express();
 
+// Trust the first reverse proxy hop in production so rate limiters and
+// Secure cookies (SameSite=None; Secure) work behind HTTPS load balancers
+if (env.isProduction) {
+  app.set('trust proxy', 1);
+}
+
 // Ensure local upload directory exists (ephemeral on free hosting; gitignored)
 fs.mkdirSync(env.uploadsDir, { recursive: true });
 
@@ -33,8 +39,9 @@ app.use(
 app.use(
   cors({
     origin(origin, callback) {
+      const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : '';
       // Allow non-browser requests (no Origin header) and allow-listed origins
-      if (!origin || env.corsOrigins.includes(origin)) {
+      if (!origin || env.corsOrigins.includes(normalizedOrigin)) {
         return callback(null, true);
       }
       const err = new Error('Origin not allowed by CORS');

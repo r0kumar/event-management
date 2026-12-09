@@ -5,12 +5,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../hooks/useAuth.js';
+import { validateImageFile } from '../../utils/fileValidation.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { Input } from '../../components/ui/Input.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
 
-const MAX_LOGO_BYTES = 2 * 1024 * 1024;
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const PHONE_REGEX = /^\+?[0-9]{7,15}$/;
 
 const signupSchema = z
@@ -104,14 +103,9 @@ export function SignupPage() {
       return;
     }
 
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      setLogoError('Only JPEG, PNG, and WebP images are allowed');
-      event.target.value = '';
-      return;
-    }
-
-    if (file.size > MAX_LOGO_BYTES) {
-      setLogoError('Logo image must be 2MB or smaller');
+    const err = validateImageFile(file);
+    if (err) {
+      setLogoError(err);
       event.target.value = '';
       return;
     }

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { deleteUploadedImage } from '../middleware/upload.js';
 import { Registration } from '../models/Registration.js';
 import { AppError } from '../utils/AppError.js';
 import { sanitizeRichHtml } from '../utils/validators.js';
@@ -133,14 +134,33 @@ export async function updateEventFormFields(event, { formFields }) {
   return event;
 }
 
+function collectSectionUploadUrls(sections = []) {
+  const urls = new Set();
+  for (const section of sections) {
+    const items = section?.content?.items;
+    if (!Array.isArray(items)) continue;
+    for (const item of items) {
+      for (const candidate of [item?.photoUrl, item?.logoUrl]) {
+        if (typeof candidate === 'string' && candidate.startsWith('/uploads/')) {
+          urls.add(candidate);
+        }
+      }
+    }
+  }
+  return urls;
+}
+
 /**
  * Update landing page template, theme, hero, and ordered sections.
- * Sanitizes rich HTML in the About section and normalizes section order.
+ * Sanitizes rich HTML in the About section, normalizes section order,
+ * and cleans up replaced/removed local speaker/sponsor uploads.
  */
 export async function updateEventLandingPage(event, landingPage) {
   if (event.status === 'cancelled') {
     throw new AppError('Cancelled events cannot be edited', 400);
   }
+
+  const previousUrls = collectSectionUploadUrls(event.landingPage?.sections);
 
   const normalizedSections = landingPage.sections.map((section, idx) => {
     const content =
@@ -165,5 +185,10 @@ export async function updateEventLandingPage(event, landingPage) {
   };
 
   await event.save();
+
+  const currentUrls = collectSectionUploadUrls(normalizedSections);
+  const removedUrls = [...previousUrls].filter((url) => !currentUrls.has(url));
+  await Promise.all(removedUrls.map((url) => deleteUploadedImage(url)));
+
   return event;
 }

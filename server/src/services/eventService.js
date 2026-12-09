@@ -5,6 +5,7 @@ import {
   deleteUploadedImage,
   saveUploadedImage,
 } from '../middleware/upload.js';
+import { validateEventCompleteness } from './publishService.js';
 
 function isTruthyFlag(val) {
   return val === true || val === 'true';
@@ -177,6 +178,11 @@ export async function updateOwnedEvent(event, payload, files = {}) {
     } else if (isTruthyFlag(payload.removeLogo)) {
       event.logoUrl = '';
       replaceLogo = true;
+    }
+
+    // Keep already-published events valid if venue/mode/link fields are edited
+    if (event.status === 'published') {
+      validateEventCompleteness(event);
     }
 
     await event.save();

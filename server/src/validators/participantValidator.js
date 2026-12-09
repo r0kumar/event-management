@@ -6,8 +6,9 @@ const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 function parseDateValue(val, isEnd) {
   if (!val || val.trim() === '') return undefined;
   const trimmed = val.trim();
+  // Interpret YYYY-MM-DD calendar filters in IST (+05:30) to match default event timezone
   const date = DATE_ONLY_REGEX.test(trimmed)
-    ? new Date(`${trimmed}${isEnd ? 'T23:59:59.999Z' : 'T00:00:00.000Z'}`)
+    ? new Date(`${trimmed}${isEnd ? 'T23:59:59.999+05:30' : 'T00:00:00.000+05:30'}`)
     : new Date(trimmed);
 
   if (Number.isNaN(date.getTime())) {
